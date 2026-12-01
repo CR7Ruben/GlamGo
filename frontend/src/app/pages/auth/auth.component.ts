@@ -78,6 +78,7 @@ export class AuthComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.auth.activarApi();
     this.route.queryParams.subscribe(params => {
       this.aplicarModo(
         params['mode'] === 'register' ? 'register' : 'login'

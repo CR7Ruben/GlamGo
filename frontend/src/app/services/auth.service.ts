@@ -78,6 +78,13 @@ export class AuthService {
     }
   }
 
+  activarApi(): void {
+    this.http.get(`${environment.apiUrl}/health`).subscribe({
+      next: () => { },
+      error: () => { }
+    });
+  }
+
   // Inicio de sesión real
   login(
     email: string,
