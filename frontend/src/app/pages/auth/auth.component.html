@@ -9,19 +9,25 @@
           <g transform="rotate(0 30 30)">
             <path d="M30 30 C18 22,18 8,30 4 C42 8,42 22,30 30Z"></path>
           </g>
+
           <g transform="rotate(90 30 30)">
             <path d="M30 30 C18 22,18 8,30 4 C42 8,42 22,30 30Z"></path>
           </g>
+
           <g transform="rotate(180 30 30)">
             <path d="M30 30 C18 22,18 8,30 4 C42 8,42 22,30 30Z"></path>
           </g>
+
           <g transform="rotate(270 30 30)">
             <path d="M30 30 C18 22,18 8,30 4 C42 8,42 22,30 30Z"></path>
           </g>
+
           <circle cx="30" cy="30" r="2"></circle>
         </svg>
 
-        <h1 class="brand-logo">Glam<span class="go">Go</span><span class="sparkle">✦</span></h1>
+        <h1 class="brand-logo">
+          Glam<span class="go">Go</span><span class="sparkle">✦</span>
+        </h1>
 
         <p class="brand-text">
           Conecta con las mejores<br>
@@ -36,6 +42,7 @@
             </svg>
             Reserva tu cita en minutos
           </li>
+
           <li>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -43,6 +50,7 @@
             </svg>
             Compara servicios y precios
           </li>
+
           <li>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -58,12 +66,15 @@
         <g transform="rotate(-65 100 112)">
           <path d="M100 22 C82 50,82 88,100 112 C118 88,118 50,100 22Z"></path>
         </g>
+
         <g transform="rotate(65 100 112)">
           <path d="M100 22 C82 50,82 88,100 112 C118 88,118 50,100 22Z"></path>
         </g>
+
         <g transform="rotate(-35 100 112)">
           <path d="M100 14 C80 46,80 88,100 112 C120 88,120 46,100 14Z"></path>
         </g>
+
         <g transform="rotate(35 100 112)">
           <path d="M100 14 C80 46,80 88,100 112 C120 88,120 46,100 14Z"></path>
         </g>
@@ -73,7 +84,6 @@
 
     <!-- Panel derecho -->
     <section class="form-panel">
-
       <a routerLink="/" class="back-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
           stroke-linejoin="round">
@@ -85,18 +95,20 @@
 
       <div class="form-wrapper">
 
-        <!-- Tabs -->
+        <!-- Pestañas -->
         <div class="tabs">
-          <button type="button" class="tab" [class.active]="mode === 'login'" (click)="setMode('login')">
+          <button type="button" class="tab" [class.active]="mode === 'login'" [disabled]="cargando"
+            (click)="setMode('login')">
             Iniciar sesión
           </button>
-          <button type="button" class="tab" [class.active]="mode === 'register'" (click)="setMode('register')">
+          <button type="button" class="tab" [class.active]="mode === 'register'" [disabled]="cargando"
+            (click)="setMode('register')">
             Regístrate
           </button>
         </div>
 
         <!-- Formulario -->
-        <form class="form-card" (ngSubmit)="submit()">
+        <form class="form-card" (ngSubmit)="submit()" [attr.aria-busy]="cargando">
 
           <!-- Nombre (solo registro) -->
           <div class="field" *ngIf="mode === 'register'">
@@ -107,11 +119,12 @@
                 <circle cx="12" cy="8" r="4"></circle>
                 <path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path>
               </svg>
-              <input id="nombre" name="nombre" type="text" placeholder="Tu nombre" [(ngModel)]="nombre" required>
+              <input id="nombre" name="nombre" type="text" placeholder="Tu nombre" autocomplete="name"
+                [(ngModel)]="nombre" [disabled]="cargando" required>
             </div>
           </div>
 
-          <!-- Correo -->
+          <!-- Correo electrónico -->
           <div class="field">
             <label for="email">Correo electrónico</label>
             <div class="input-box">
@@ -120,7 +133,8 @@
                 <rect x="3" y="5" width="18" height="14" rx="2"></rect>
                 <path d="M3 7l9 6 9-6"></path>
               </svg>
-              <input id="email" name="email" type="email" placeholder="tu@correo.com" [(ngModel)]="email" required>
+              <input id="email" name="email" type="email" placeholder="tu@correo.com" autocomplete="email"
+                [(ngModel)]="email" [disabled]="cargando" required>
             </div>
           </div>
 
@@ -133,21 +147,34 @@
                 <rect x="5" y="11" width="14" height="10" rx="2"></rect>
                 <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
               </svg>
+
               <input id="password" name="password" [type]="showPassword ? 'text' : 'password'"
                 [placeholder]="mode === 'register' ? 'Crea tu contraseña' : 'Ingresa tu contraseña'"
-                [attr.maxlength]="mode === 'register' ? 20 : null" [(ngModel)]="password" required>
-              <button type="button" class="eye-btn" (click)="togglePassword()" aria-label="Mostrar contraseña">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                  stroke-linejoin="round">
+                [attr.maxlength]="mode === 'register' ? 20 : null"
+                [attr.autocomplete]="mode === 'register' ? 'new-password' : 'current-password'" [(ngModel)]="password"
+                [disabled]="cargando" required>
+
+              <button type="button" class="eye-btn" (click)="togglePassword()"
+                [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                [attr.aria-pressed]="showPassword">
+                <svg *ngIf="!showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path>
                   <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg *ngIf="showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a21.81 21.81 0 0 1 5.06-5.94"></path>
+                  <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.81 21.81 0 0 1-3.87 4.94"></path>
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
                 </svg>
               </button>
             </div>
           </div>
 
-          <!-- Requisitos de la contraseña (solo registro) 
-          <div class="pw-rules" *ngIf="mode === 'register'" [class.ok]="passwordValida" aria-live="polite">
+          <!-- Requisitos de contraseña (login y registro) -->
+          <div class="pw-rules" [class.ok]="passwordValida" aria-live="polite">
             <div class="pw-head">
               <span class="pw-title">Tu contraseña debe incluir</span>
               <span class="pw-count" [class.done]="passwordValida">
@@ -168,59 +195,69 @@
                 {{ r.texto }}
               </li>
             </ul>
-          </div> 
-        -->
-
-          <!-- Requisitos de la contraseña (login y registro) -->
-          <div class="pw-rules" [class.ok]="passwordValida" aria-live="polite">
-            <div class="pw-head">
-              <span class="pw-title">Tu contraseña debe incluir</span>
-              <span class="pw-count" [class.done]="passwordValida">
-                {{ reglasCumplidas }}/{{ reglasPassword.length }}
-              </span>
-            </div>
-
-            <div class="pw-bar">
-              <span *ngFor="let r of reglasPassword; let i = index" [class.on]="i < reglasCumplidas">
-              </span>
-            </div>
-
-            <ul class="pw-list">
-              <li *ngFor="let r of reglasPassword" [class.ok]="r.ok">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
-                  stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-                {{ r.texto }}
-              </li>
-            </ul>
           </div>
 
-          <!-- Recordar correo / olvidé (solo login) -->
+          <!-- Recordar correo (solo login) -->
           <div class="row-options" *ngIf="mode === 'login'">
             <label class="check">
-              <input type="checkbox" name="remember" [(ngModel)]="remember">
+              <input type="checkbox" name="remember" [(ngModel)]="remember" [disabled]="cargando">
               <span class="box"></span>
               Recordar mi correo
             </label>
-            <a href="#" class="forgot">¿Olvidaste la contraseña?</a>
+
+            <a href="#" class="forgot" (click)="$event.preventDefault()">
+              ¿Olvidaste la contraseña?
+            </a>
           </div>
 
-          <p class="form-error" *ngIf="error">
-            {{ error }}
-          </p>
+          <!-- Mensajes de error -->
+          <div class="form-error" *ngIf="error" role="alert">
+            <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <div class="error-content">
+              <strong>{{ mode === 'login' ? 'No se pudo iniciar sesión' : 'No se pudo crear la cuenta' }}</strong>
+              <span>{{ error }}</span>
+            </div>
+          </div>
 
-          <button type="submit" class="btn-submit">
-            {{ mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}
+          <!-- Mensaje de registro exitoso -->
+          <div class="auth-success" *ngIf="exito" role="status">
+            <svg class="success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="8 12 11 15 16 9" />
+            </svg>
+            <div class="success-content">
+              <strong>¡Registro exitoso!</strong>
+              <span>{{ exito }}</span>
+            </div>
+          </div>
+          <!-- Botón de autenticación -->
+          <button type="submit" class="btn-submit" [disabled]="cargando">
+            <span class="btn-loading" *ngIf="cargando">
+              <span class="auth-spinner"></span>
+              {{ mode === 'login' ? 'Iniciando sesión...' : 'Creando cuenta...' }}
+            </span>
+
+            <span *ngIf="!cargando">
+              {{ mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}
+            </span>
           </button>
 
+          <!-- Términos y condiciones -->
           <p class="terms" *ngIf="mode === 'register'">
             Al crear tu cuenta aceptas los
-            <a routerLink="/terminos" target="_blank">Términos de uso</a> y la
+            <a routerLink="/terminos" target="_blank">Términos de uso</a>
+            y la
             <a routerLink="/privacidad" target="_blank">Política de privacidad</a>.
           </p>
         </form>
 
+        <!-- Nota de seguridad -->
         <p class="secure-note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
             stroke-linejoin="round">
@@ -229,9 +266,7 @@
           </svg>
           Tus datos están protegidos
         </p>
-
       </div>
     </section>
-
   </div>
 </div>

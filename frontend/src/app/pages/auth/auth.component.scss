@@ -542,13 +542,53 @@ $font-logo: 'Playfair Display', Georgia, serif;
 }
 
 .form-error {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #fde2e8;
-  color: #b3304f;
-  font-size: 14px;
-  font-weight: 700;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  background: #fffbeb;
+  border: 1px solid #e9d5a1;
+  border-radius: 12px;
+  color: #92400e;
+  animation: alertIn 0.25s ease-out;
+
+  .error-icon {
+    width: 23px;
+    height: 23px;
+    flex-shrink: 0;
+    color: #b45309;
+  }
+
+  .error-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    strong {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    span {
+      font-size: 14px;
+      font-weight: 400;
+      color: #92632c;
+      line-height: 1.4;
+    }
+  }
+}
+
+@keyframes alertIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Pantallas bajas: se permite scroll y se ocultan los beneficios */
@@ -607,4 +647,81 @@ $font-logo: 'Playfair Display', Georgia, serif;
   .form-panel {
     padding: 4.5rem 1rem 2rem;   /* espacio arriba para el botón de volver */
   }
+}
+
+// Alerta de registro exitoso
+.auth-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  background: #f0fdf4;
+  border: 1px solid #bbdfc8;
+  border-radius: 12px;
+  color: #166534;
+  animation: alertIn 0.25s ease-out;
+
+  .success-icon {
+    width: 23px;
+    height: 23px;
+    flex-shrink: 0;
+    color: #27835c;
+  }
+
+  .success-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    strong {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    span {
+      font-size: 14px;
+      font-weight: 400;
+      color: #397653;
+      line-height: 1.4;
+    }
+  }
+}
+
+// Botones deshabilitados
+.btn-submit:disabled,
+.tab:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+// Indicador de carga
+.btn-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.auth-spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: auth-spin 0.8s linear infinite;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// Campos deshabilitados
+.input-box input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }

@@ -1,29 +1,75 @@
-import { Injectable } from '@angular/core';
 
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, tap } from 'rxjs';
+import { environment } from '../../environment/environment';
 export interface Usuario {
+  id: number;
   nombre: string;
   email: string;
+  rol: string;
+  telefono: string | null;
+  foto_url: string | null;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  message: string;
+  data: {
+    token: string;
+    usuario: Usuario;
+  };
+}
+
+export interface RegisterResponse {
+  success: boolean;
+  message: string;
+  data?: unknown;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+
+  private readonly http = inject(HttpClient);
+  private readonly API_URL = `${environment.apiUrl}/auth`;
+
   private readonly KEY = 'glamgo_usuario';
+  private readonly KEY_TOKEN = 'glamgo_token';
   private readonly KEY_EMAIL = 'glamgo_email_recordado';
 
+  // Obtener el usuario autenticado
   get usuario(): Usuario | null {
     try {
       const raw = localStorage.getItem(this.KEY);
-      return raw ? (JSON.parse(raw) as Usuario) : null;
+
+      if (!raw || !this.token) {
+        return null;
+      }
+
+      const usuario = JSON.parse(raw) as Usuario;
+
+      return usuario.rol === 'negocio' ? usuario : null;
+
     } catch {
       return null;
     }
   }
 
-  get estaLogueado(): boolean {
-    return this.usuario !== null;
+  // Obtener el token JWT
+  get token(): string | null {
+    try {
+      return localStorage.getItem(this.KEY_TOKEN);
+    } catch {
+      return null;
+    }
   }
 
-  /** Correo guardado con "Recordar mi correo". */
+  // Verificar si existe una sesión local
+  get estaLogueado(): boolean {
+    return this.usuario !== null && this.token !== null;
+  }
+
+  // Obtener el correo recordado
   get emailRecordado(): string {
     try {
       return localStorage.getItem(this.KEY_EMAIL) ?? '';
@@ -32,40 +78,82 @@ export class AuthService {
     }
   }
 
-  /** Login simulado. Luego se reemplaza por la llamada a tu API (JWT). */
-  login(email: string, nombre?: string, recordarCorreo = false): void {
-    const usuario: Usuario = {
-      nombre: nombre?.trim() || this.nombreDesdeCorreo(email),
-      email: email.trim()
-    };
+  // Inicio de sesión real
+  login(
+    email: string,
+    password: string,
+    recordarCorreo = false
+  ): Observable<AuthResponse> {
 
-    try {
-      localStorage.setItem(this.KEY, JSON.stringify(usuario));
-
-      if (recordarCorreo) {
-        localStorage.setItem(this.KEY_EMAIL, usuario.email);
-      } else {
-        localStorage.removeItem(this.KEY_EMAIL);
+    return this.http.post<AuthResponse>(
+      `${this.API_URL}/login`,
+      {
+        email: email.trim(),
+        password
       }
-    } catch {
-      /* sin almacenamiento disponible */
+    ).pipe(
+      tap(res => {
+
+        if (!res.success || !res.data?.token || !res.data?.usuario) {
+          throw new Error('No se pudo iniciar sesión.');
+        }
+
+        if (res.data.usuario.rol !== 'negocio') {
+          throw new Error(
+            'Esta plataforma es exclusiva para cuentas de negocio.'
+          );
+        }
+
+        this.guardarSesion(
+          res.data.usuario,
+          res.data.token,
+          recordarCorreo
+        );
+      })
+    );
+  }
+
+  // Registro de una cuenta de negocio
+  register(
+    nombre: string,
+    email: string,
+    password: string
+  ): Observable<RegisterResponse> {
+
+    return this.http.post<RegisterResponse>(
+      `${this.API_URL}/register`,
+      {
+        nombre: nombre.trim(),
+        email: email.trim(),
+        password,
+        rol: 'negocio'
+      }
+    );
+  }
+
+  // Guardar sesión y token
+  private guardarSesion(
+    usuario: Usuario,
+    token: string,
+    recordarCorreo: boolean
+  ): void {
+
+    localStorage.setItem(this.KEY, JSON.stringify(usuario));
+    localStorage.setItem(this.KEY_TOKEN, token);
+
+    if (recordarCorreo) {
+      localStorage.setItem(this.KEY_EMAIL, usuario.email);
+    } else {
+      localStorage.removeItem(this.KEY_EMAIL);
     }
   }
 
+  // Cerrar sesión
   logout(): void {
-    try {
-      localStorage.removeItem(this.KEY);   // el correo recordado se conserva
-    } catch {
-      /* nada */
-    }
-  }
+    localStorage.removeItem(this.KEY);
+    localStorage.removeItem(this.KEY_TOKEN);
 
-  private nombreDesdeCorreo(email: string): string {
-    const base = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
-    return base
-      .split(' ')
-      .filter(Boolean)
-      .map(p => p.charAt(0).toUpperCase() + p.slice(1))
-      .join(' ') || 'Cliente';
+    // El correo recordado se conserva.
+    // Los servicios de IndexedDB también se conservan.
   }
 }
