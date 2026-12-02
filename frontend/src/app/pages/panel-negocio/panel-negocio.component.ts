@@ -1,17 +1,26 @@
+import { HorariosService, HorarioInput } from '../../services/horarios.service';
+import { CitasService, CitaApi } from '../../services/citas.service';
 import { ChangeDetectorRef, Component, OnInit, OnDestroy, HostListener } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { NegocioService, Negocio, DatosNegocio, DashboardNegocio } from '../../services/negocio.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import { ServiciosOfflineService } from '../../services/servicios-offline.service';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environment/environment';
+import { ServiciosService, ServicioApi } from '../../services/servicios.service';
+import { ApiResponse, CategoriaNegocio } from '../../services/negocio.service';
 import { AuthService } from '../../services/auth.service';
 import { FeedbackComponent } from '../../components/feedback/feedback.component';
 Chart.register(...registerables);
 
-type Seccion = 'dashboard' | 'citas' | 'servicios' | 'feedback' | 'perfil';
-type Estado = 'Confirmada' | 'Pendiente' | 'Cancelada';
+type Seccion = 'dashboard' | 'citas' | 'servicios' | 'horarios' | 'feedback' | 'perfil';
+type Estado = 'Confirmada' | 'Pendiente' | 'Cancelada' | 'Completada' | 'No asistió' | 'Expirada';
 type FiltroEstado = Estado | 'Todas';
+type VistaCitas = 'activas' | 'historial';
 
 interface Cita {
   id: number;
@@ -20,6 +29,12 @@ interface Cita {
   fecha: string;
   hora: string;
   estado: Estado;
+  inicio: string;
+  fin: string;
+  creado: string;
+  precio: number;
+  duracion: number;
+  pago: string;
 }
 
 interface Servicio {
@@ -29,6 +44,11 @@ interface Servicio {
   duracion: number;
   imagen: string | null;
   localId?: string;
+  remotoId?: number;
+  categoriaId?: number;
+  descripcion?: string | null;
+  borrado?: boolean;
+  altaIncierta?: boolean;
   pendiente?: boolean;
 }
 
@@ -40,15 +60,46 @@ interface Servicio {
   styleUrl: './panel-negocio.component.scss'
 })
 export class PanelNegocioComponent implements OnInit, OnDestroy {
+  private readonly temporizadoresAvisos = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly avisos = new Map<string, string>();
+
+  private asignarAviso(clave: string, valor: string): void {
+    const anterior = this.temporizadoresAvisos.get(clave);
+    if (anterior !== undefined) clearTimeout(anterior);
+    this.temporizadoresAvisos.delete(clave);
+    if (clave === 'errorServicio' && valor) {
+      if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+      this.mensajeServicio = '';
+      this.tituloToast = '';
+      this.mostrarPendiente = false;
+    }
+    this.avisos.set(clave, valor);
+    if (valor && this.activo) {
+      this.temporizadoresAvisos.set(clave, setTimeout(() => {
+        this.avisos.set(clave, '');
+        this.temporizadoresAvisos.delete(clave);
+        this.cdr.markForCheck();
+      }, 5000));
+    }
+    this.cdr.markForCheck();
+  }
+
   enLinea = navigator.onLine;
   guardandoServicio = false;
   serviciosListos = false;
   mensajeServicio = '';
-  errorServicio = '';
+  get errorServicio(): string { return this.avisos.get('errorServicio') ?? ''; }
+  set errorServicio(valor: string) { this.asignarAviso('errorServicio', valor); }
   tituloToast = '';
   mostrarPendiente = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private cuenta = '';
+  private claveServicios = '';
+  categoriasServicios: CategoriaNegocio[] = [];
+  categoriaServicio: number | null = null;
+  private registros: Servicio[] = [];
+  get totalSincronizados(): number { return this.servicios.filter(s => s.remotoId && !s.pendiente).length; }
   private activo = true;
 
   async ngOnInit(): Promise<void> {
@@ -62,6 +113,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       'dashboard',
       'citas',
       'servicios',
+      'horarios',
       'feedback',
       'perfil'
     ];
@@ -71,22 +123,13 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     ) {
       this.seccion = seccionGuardada as Seccion;
     }
-    try {
-      if (!this.cuenta) throw new Error('Sin usuario');
-
-      this.servicios =
-        await this.offline.leer<Servicio>(this.cuenta) ?? [];
-
-      this.serviciosListos = true;
-    } catch {
-      this.errorServicio = 'No se pudo abrir el almacenamiento local.';
-    } finally {
-      this.cdr.markForCheck();
-    }
+    await this.cargarNegocios();
   }
 
   ngOnDestroy(): void {
     this.activo = false;
+    this.temporizadoresAvisos.forEach(timer => clearTimeout(timer));
+    this.temporizadoresAvisos.clear();
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
   }
 
@@ -118,16 +161,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.enLinea = navigator.onLine;
 
     if (estabaSinConexion && this.enLinea) {
-      const pendientes = this.servicios.filter(
-        servicio => servicio.pendiente
-      );
-
-      if (pendientes.length > 0) {
-        this.mostrarToast(
-          '¡Conexión recuperada!',
-          'Se ha recuperado la conexión a internet y tu servicio se ha guardado exitosamente. '
-        );
-      }
+      if (this.negocioId === null) void this.cargarNegocios();
+      else { void this.sincronizarServicios(); void this.cargarCitas(); if (this.seccion === 'horarios' && !this.horariosListos) void this.cargarHorarios(); }
     }
 
     this.cdr.markForCheck();
@@ -136,8 +171,16 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   seccion: Seccion = 'dashboard';
   menuMovilAbierto = false;
 
-  nombreNegocio = 'Barber Zone';
-  tipoNegocio = 'Barbería';
+  nombreNegocio = 'Mi negocio';
+  tipoNegocio = 'Sin categoría';
+  negocios: Negocio[] = [];
+  negocioActual: Negocio | null = null;
+  dashboardNegocio: DashboardNegocio | null = null;
+  cargandoNegocio = true;
+  guardandoPerfil = false;
+  subiendoImagen = false;
+  errorCargaNegocio = '';
+  get negocioId(): number | null { return this.negocioActual?.id ?? null; }
 
   // Perfil del negocio (datos temporales en memoria)
   editandoPerfil = false;
@@ -146,8 +189,10 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   descripcionNegocio = '';
   fotoNegocio: string | null = null;
   portadaNegocio: string | null = null;
-  mensajePerfil = '';
-  errorPerfil = '';
+  get mensajePerfil(): string { return this.avisos.get('mensajePerfil') ?? ''; }
+  set mensajePerfil(valor: string) { this.asignarAviso('mensajePerfil', valor); }
+  get errorPerfil(): string { return this.avisos.get('errorPerfil') ?? ''; }
+  set errorPerfil(valor: string) { this.asignarAviso('errorPerfil', valor); }
 
   perfilFormulario = {
     nombre: '',
@@ -158,6 +203,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   };
 
   // Filtros de citas
+  vistaCitas: VistaCitas = 'activas';
   busquedaCitas = '';
   estadoFiltro: FiltroEstado = 'Todas';
   fechaCitas = '';
@@ -215,7 +261,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   // Formulario de servicios
   editandoServicioId: number | null = null;
   imagenServicio: string | null = null;
-  errorImagen = '';
+  get errorImagen(): string { return this.avisos.get('errorImagen') ?? ''; }
+  set errorImagen(valor: string) { this.asignarAviso('errorImagen', valor); }
   nuevoServicio = '';
   nuevoPrecio: number | null = null;
   nuevaDuracion: number | null = 30;
@@ -228,45 +275,39 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       { id: 'dashboard', label: 'Dashboard', icono: '▦' },
       { id: 'citas', label: 'Citas', icono: '◷' },
       { id: 'servicios', label: 'Servicios', icono: '✂' },
+      { id: 'horarios', label: 'Horarios', icono: '◷' },
       { id: 'feedback', label: 'Feedback', icono: '★' },
       { id: 'perfil', label: 'Mi perfil', icono: '♙' }
     ];
 
-  // Citas de demostración
-  citas: Cita[] = [
-    {
-      id: 1,
-      cliente: 'Ana Parras',
-      servicio: 'Corte de cabello',
-      fecha: '2026-11-13',
-      hora: '10:00',
-      estado: 'Confirmada'
-    },
-    {
-      id: 2,
-      cliente: 'Carlos Méndez',
-      servicio: 'Corte y barba',
-      fecha: '2026-11-13',
-      hora: '15:20',
-      estado: 'Pendiente'
-    },
-    {
-      id: 3,
-      cliente: 'Lucía Pérez',
-      servicio: 'Arreglo de barba',
-      fecha: '2026-11-14',
-      hora: '16:00',
-      estado: 'Pendiente'
-    },
-    {
-      id: 4,
-      cliente: 'Luis Ramírez',
-      servicio: 'Corte de cabello',
-      fecha: '2026-11-14',
-      hora: '12:30',
-      estado: 'Confirmada'
-    }
-  ];
+  citas: Cita[] = [];
+  cargandoCitas = false;
+  guardandoCita = false;
+  get errorCitas(): string { return this.avisos.get('errorCitas') ?? ''; }
+  set errorCitas(valor: string) { this.asignarAviso('errorCitas', valor); }
+  get mensajeCitas(): string { return this.avisos.get('mensajeCitas') ?? ''; }
+  set mensajeCitas(valor: string) { this.asignarAviso('mensajeCitas', valor); }
+  private solicitudCitas = 0;
+  private readonly estadosActivos: Estado[] = ['Pendiente', 'Confirmada'];
+  private readonly estadosHistorial: Estado[] = ['Completada', 'Cancelada', 'No asistió', 'Expirada'];
+
+  get estadosCitas(): FiltroEstado[] {
+    return ['Todas', ...(this.vistaCitas === 'activas' ? this.estadosActivos : this.estadosHistorial)];
+  }
+
+  get cantidadCitasActivas(): number {
+    return this.citas.filter(c => this.estadosActivos.includes(c.estado)).length;
+  }
+
+  get cantidadCitasHistorial(): number {
+    return this.citas.filter(c => this.estadosHistorial.includes(c.estado)).length;
+  }
+
+  cambiarVistaCitas(vista: VistaCitas): void {
+    if (this.vistaCitas === vista) return;
+    this.vistaCitas = vista;
+    this.limpiarFiltrosCitas();
+  }
 
   servicios: Servicio[] = [];
 
@@ -331,7 +372,12 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     public auth: AuthService,
     private router: Router,
     private cdr: ChangeDetectorRef,
-    private offline: ServiciosOfflineService
+    private offline: ServiciosOfflineService,
+    private negocioService: NegocioService,
+    private serviciosApi: ServiciosService,
+    private citasApi: CitasService,
+    private horariosApi: HorariosService,
+    private http: HttpClient
   ) { }
 
   get inicialesNegocio(): string {
@@ -352,6 +398,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       dashboard: 'Resumen del negocio',
       citas: 'Gestión de citas',
       servicios: 'Mis servicios',
+      horarios: 'Horarios del negocio',
       feedback: 'Opiniones y reseñas',
       perfil: 'Mi perfil'
     };
@@ -361,6 +408,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
 
   irA(seccion: Seccion): void {
     this.seccion = seccion;
+    if (seccion === 'horarios' && !this.horariosListos) void this.cargarHorarios();
+    if (seccion === 'citas' || seccion === 'dashboard') void this.cargarCitas();
 
     // Guardar la sección seleccionada
     sessionStorage.setItem(
@@ -370,6 +419,86 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.paginaCitas = 1;
     this.paginaServicios = 1;
     this.paginaActividad = 1;
+  }
+
+  // Horarios semanales por sucursal
+  horarios: (HorarioInput & { nombre: string; configurado: boolean })[] = [];
+  horariosListos = false;
+  cargandoHorarios = false;
+  guardandoHorarios = false;
+  private solicitudHorarios = 0;
+  private horariosGuardados = new Map<number, string>();
+  get mensajeHorarios(): string { return this.avisos.get('mensajeHorarios') ?? ''; }
+  set mensajeHorarios(v: string) { this.asignarAviso('mensajeHorarios', v); }
+  get errorHorarios(): string { return this.avisos.get('errorHorarios') ?? ''; }
+  set errorHorarios(v: string) { this.asignarAviso('errorHorarios', v); }
+  get diasAbiertos(): number { return this.horarios.filter(d => !d.cerrado).length; }
+  private datosHorario(d: HorarioInput): HorarioInput {
+    return { dia_semana: d.dia_semana, cerrado: d.cerrado, abre: d.cerrado ? null : d.abre, cierra: d.cerrado ? null : d.cierra };
+  }
+  private claveHorario(d: HorarioInput): string { return JSON.stringify(this.datosHorario(d)); }
+  get cambiosHorarios(): boolean {
+    return this.horarios.some(d => this.horariosGuardados.get(d.dia_semana) !== this.claveHorario(d));
+  }
+  async cargarHorarios(): Promise<void> {
+    const id = this.negocioId;
+    if (id === null || this.guardandoHorarios || !this.activo) return;
+    const solicitud = ++this.solicitudHorarios;
+    this.horariosListos = false;
+    this.cargandoHorarios = true;
+    this.errorHorarios = '';
+    this.cdr.markForCheck();
+    try {
+      if (!this.enLinea) throw new Error('Necesitas conexión para consultar los horarios.');
+      const r = await firstValueFrom(this.horariosApi.obtenerHorarios(id));
+      if (!r.success) throw new Error(r.message);
+      if (!this.activo || id !== this.negocioId || solicitud !== this.solicitudHorarios) return;
+      this.horarios = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'].map((nombre, i) => {
+        const dia_semana = (i + 1) % 7;
+        const d = r.data.find(h => Number(h.dia_semana) === dia_semana);
+        return { nombre, dia_semana, configurado: !!d, cerrado: d?.cerrado ?? true,
+          abre: d?.abre?.slice(0,5) ?? '09:00', cierra: d?.cierra?.slice(0,5) ?? '20:00' };
+      });
+      this.horariosGuardados = new Map(this.horarios.map(d => [d.dia_semana, this.claveHorario(d)]));
+      this.horariosListos = true;
+    } catch (e: any) {
+      if (solicitud === this.solicitudHorarios) this.errorHorarios = e.error?.message || e.message || 'No se pudieron consultar los horarios.';
+    } finally {
+      if (solicitud === this.solicitudHorarios) { this.cargandoHorarios = false; this.cdr.markForCheck(); }
+    }
+  }
+  copiarHorario(dia: HorarioInput): void {
+    if (!this.enLinea || this.guardandoHorarios || !this.horariosListos || dia.cerrado) return;
+    for (const d of this.horarios) if (!d.cerrado) { d.abre = dia.abre; d.cierra = dia.cierra; }
+  }
+  async guardarHorarios(): Promise<void> {
+    const id = this.negocioId;
+    if (id === null || !this.enLinea || !this.horariosListos || this.guardandoHorarios) return;
+    const cambios = this.horarios.filter(d => this.horariosGuardados.get(d.dia_semana) !== this.claveHorario(d));
+    const patron = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const invalido = cambios.find(d => !d.cerrado && (!d.abre || !d.cierra || !patron.test(d.abre) || !patron.test(d.cierra) || d.abre >= d.cierra));
+    this.errorHorarios = ''; this.mensajeHorarios = '';
+    if (invalido) { this.errorHorarios = `Revisa el horario de ${invalido.nombre}: apertura anterior al cierre.`; return; }
+    if (!cambios.length) return;
+    this.guardandoHorarios = true;
+    this.cdr.markForCheck();
+    let guardados = 0;
+    const fallos: string[] = [];
+    try {
+      for (const d of cambios) {
+        if (!this.activo) break;
+        try {
+          const datos = this.datosHorario(d);
+          const r = await firstValueFrom(this.horariosApi.guardarHorario(id, datos));
+          if (!r.success) throw new Error(r.message);
+          this.horariosGuardados.set(d.dia_semana, this.claveHorario(datos));
+          d.configurado = true;
+          guardados++;
+        } catch { fallos.push(d.nombre); }
+      }
+      if (fallos.length) this.errorHorarios = `Guardados: ${guardados}. Sin confirmar: ${fallos.join(', ')}. Puedes reintentar.`;
+      else this.mensajeHorarios = 'Horarios guardados correctamente.';
+    } finally { this.guardandoHorarios = false; this.cdr.markForCheck(); }
   }
 
   // Gestión de citas
@@ -393,13 +522,13 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
           !this.fechaCitas ||
           cita.fecha === this.fechaCitas;
 
-        return coincideBusqueda && coincideEstado && coincideFecha;
+        const coincideVista = (this.vistaCitas === 'activas' ? this.estadosActivos : this.estadosHistorial).includes(cita.estado);
+        return coincideVista && coincideBusqueda && coincideEstado && coincideFecha;
       })
-      .sort((a, b) =>
-        `${a.fecha}T${a.hora}`.localeCompare(
-          `${b.fecha}T${b.hora}`
-        )
-      );
+      .sort((a, b) => {
+        const diferencia = Date.parse(a.inicio) - Date.parse(b.inicio);
+        return (this.vistaCitas === 'activas' ? diferencia : -diferencia) || b.id - a.id;
+      });
   }
 
   limpiarFiltrosCitas(): void {
@@ -409,9 +538,94 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.paginaCitas = 1;
   }
 
-  cambiarEstado(cita: Cita, estado: Estado): void {
-    cita.estado = estado;
-    this.paginaCitas = 1;
+  private mapearCita(c: CitaApi): Cita {
+    const estados: Record<string, Estado> = { pendiente: 'Pendiente', confirmada: 'Confirmada', cancelada: 'Cancelada', completada: 'Completada', no_asistio: 'No asistió', expirada: 'Expirada' };
+    const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Hermosillo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(c.inicio));
+    const valor = (tipo: string) => partes.find(p => p.type === tipo)?.value ?? '';
+    const estado = estados[c.estado];
+    if (!estado) throw new Error('Estado de cita desconocido');
+    return { id: Number(c.id), cliente: c.cliente_nombre || 'Cliente', servicio: c.servicio_nombre,
+      fecha: `${valor('year')}-${valor('month')}-${valor('day')}`, hora: `${valor('hour')}:${valor('minute')}`,
+      estado, inicio: c.inicio, fin: c.fin, creado: c.creado_en, precio: Number(c.precio_snapshot), duracion: Number(c.duracion_snapshot), pago: c.estado_pago };
+  }
+
+  async cargarCitas(manual = false): Promise<void> {
+    const id = this.negocioId;
+    if (!this.activo || id === null || this.guardandoCita) return;
+    const solicitud = ++this.solicitudCitas;
+    this.falloCargaCitas = false;
+    if (!this.enLinea) { this.falloCargaCitas = true; this.errorCitas = 'Sin conexión. Las citas mostradas pueden estar desactualizadas.'; this.cargandoCitas = false; this.cdr.markForCheck(); return; }
+    this.cargandoCitas = true;
+    this.cdr.markForCheck();
+    try {
+      const r = await firstValueFrom(this.citasApi.obtenerCitas(id));
+      if (this.activo && this.negocioId === id && solicitud === this.solicitudCitas) {
+        if (!r.success) throw new Error(r.message);
+        this.citas = r.data.map(c => this.mapearCita(c));
+        this.paginaCitas = Math.min(this.paginaCitas, Math.max(1, this.totalPaginasCitas));
+        if (manual && !this.mensajeCitas && !this.errorCitas) this.mensajeCitas = 'Citas actualizadas correctamente.';
+      }
+    } catch (e: any) {
+      if (solicitud === this.solicitudCitas) { this.falloCargaCitas = true; this.errorCitas = e.error?.message || 'No se pudieron consultar las citas.'; }
+    } finally {
+      if (solicitud === this.solicitudCitas) { this.cargandoCitas = false; this.cdr.markForCheck(); }
+    }
+  }
+
+  puedeCambiar(cita: Cita, estado: Estado): boolean {
+    const ahora = Date.now();
+    const futura = Date.parse(cita.inicio) > ahora;
+    if (estado === 'Confirmada') return cita.estado === 'Pendiente' && futura && Date.parse(cita.creado) > ahora - 86400000;
+    if (estado === 'Cancelada') return futura && ['Pendiente', 'Confirmada'].includes(cita.estado);
+    return ['Completada', 'No asistió'].includes(estado) && cita.estado === 'Confirmada' && Date.parse(cita.fin) <= ahora;
+  }
+
+  confirmacionCita: { cita: Cita; estado: 'Cancelada' | 'No asistió'; negocioId: number | null } | null = null;
+  falloCargaCitas = false;
+
+  solicitarConfirmacion(cita: Cita, estado: 'Cancelada' | 'No asistió', dialogo: HTMLDialogElement): void {
+    if (!this.enLinea || this.guardandoCita || this.cargandoCitas || !this.puedeCambiar(cita, estado) || dialogo.open) return;
+    this.confirmacionCita = { cita, estado, negocioId: this.negocioId };
+    this.cdr.markForCheck();
+    dialogo.showModal();
+  }
+
+  cerrarConfirmacion(dialogo: HTMLDialogElement): void {
+    this.confirmacionCita = null;
+    if (dialogo.open) dialogo.close();
+    this.cdr.markForCheck();
+  }
+
+  async aceptarConfirmacion(dialogo: HTMLDialogElement): Promise<void> {
+    const accion = this.confirmacionCita;
+    this.cerrarConfirmacion(dialogo);
+    if (!accion || accion.negocioId !== this.negocioId) return;
+    await this.cambiarEstado(accion.cita, accion.estado);
+  }
+
+  async cambiarEstado(cita: Cita, estado: Estado): Promise<void> {
+    if (!this.enLinea || this.guardandoCita || this.cargandoCitas || !this.puedeCambiar(cita, estado)) return;
+    this.guardandoCita = true;
+    this.errorCitas = '';
+    this.mensajeCitas = '';
+    let error = '';
+    let mensaje = '';
+    const negocioId = this.negocioId;
+    try {
+      const peticion = estado === 'Confirmada' ? this.citasApi.confirmarCita(cita.id) : estado === 'Cancelada' ? this.citasApi.cancelarCita(cita.id) : estado === 'Completada' ? this.citasApi.completarCita(cita.id) : this.citasApi.marcarInasistencia(cita.id);
+      const r = await firstValueFrom(peticion);
+      if (!r.success) throw new Error(r.message);
+      mensaje = r.message;
+    } catch (e: any) { error = e.error?.message || 'No se pudo confirmar el resultado de la operación.'; }
+    finally {
+      this.guardandoCita = false;
+      await this.cargarCitas();
+      if (this.activo && this.negocioId === negocioId) {
+        if (error) this.errorCitas = error;
+        else if (mensaje) this.mensajeCitas = mensaje;
+        this.cdr.markForCheck();
+      }
+    }
   }
 
   get confirmadas(): number {
@@ -523,52 +737,136 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   }
 
   // Gestión de servicios
+  private async persistirServicios(): Promise<void> {
+    await this.offline.guardar(this.claveServicios, this.registros);
+    this.servicios = this.registros.filter(s => !s.borrado);
+    this.cdr.markForCheck();
+  }
+
+  private desdeApi(s: ServicioApi): Servicio {
+    return { id: s.id, remotoId: s.id, categoriaId: s.categoria_id,
+      nombre: s.nombre, descripcion: s.descripcion, precio: Number(s.precio),
+      duracion: s.duracion_min, imagen: s.imagen_url, pendiente: false };
+  }
+
+  private async cargarServicios(id: number): Promise<void> {
+    this.serviciosListos = false;
+    this.guardandoServicio = true;
+    this.claveServicios = `${this.cuenta}:negocio:${id}`;
+    this.registros = [];
+    this.servicios = [];
+    this.categoriasServicios = [];
+    this.cancelarEdicion();
+    try {
+      const guardados = await this.offline.leer<Servicio>(this.claveServicios);
+      this.registros = guardados ?? [];
+      // El catálogo anterior no identificaba sucursales: migrar solo si hay una.
+      if (guardados === undefined && this.negocios.filter(n => n.activo).length === 1) {
+        const anteriores = await this.offline.leer<Servicio>(this.cuenta) ?? [];
+        this.registros = anteriores.map(s => ({ ...s, id: -Math.abs(s.id), pendiente: true }));
+      }
+      await this.persistirServicios();
+      this.categoriasServicios = await this.offline.leer<CategoriaNegocio>('categorias:global') ?? [];
+      this.serviciosListos = true;
+    } catch { this.errorServicio = 'No se pudo cargar el almacenamiento local.'; }
+    finally { this.guardandoServicio = false; this.cdr.markForCheck(); }
+    if (this.serviciosListos && this.enLinea) await this.sincronizarServicios();
+  }
+
+  async sincronizarServicios(): Promise<void> {
+    const id = this.negocioId;
+    if (!this.enLinea || id === null || !this.serviciosListos || this.guardandoServicio) return;
+    this.guardandoServicio = true;
+    this.cerrarToast();
+    let fallo = '';
+    try {
+      const categorias = await firstValueFrom(this.http.get<ApiResponse<CategoriaNegocio[]>>(`${environment.apiUrl}/categories`));
+      this.categoriasServicios = categorias.data;
+      await this.offline.guardar('categorias:global', this.categoriasServicios);
+      for (const s of this.registros.filter(r => r.pendiente)) {
+        if (!this.activo || !this.enLinea) break;
+        try {
+          if (s.altaIncierta) throw new Error('Hay un alta sin confirmar. Revisa el catálogo del servidor antes de reintentar.');
+          if (s.borrado) {
+            if (s.remotoId) await firstValueFrom(this.serviciosApi.eliminarServicio(s.remotoId));
+            this.registros = this.registros.filter(r => r !== s);
+            await this.persistirServicios();
+            continue;
+          }
+          if (!s.categoriaId || !this.categoriasServicios.some(c => c.id === s.categoriaId)) {
+            fallo = 'Edita los servicios pendientes y selecciona una categoría válida.';
+            continue;
+          }
+          const datos = { categoria_id: s.categoriaId, nombre: s.nombre, descripcion: s.descripcion,
+            precio: s.precio, duracion_min: s.duracion };
+          if (!s.remotoId) {
+            s.altaIncierta = true;
+            await this.persistirServicios();
+            try {
+              const respuesta = await firstValueFrom(this.serviciosApi.crearServicio(id, datos));
+              s.remotoId = respuesta.data.id;
+              s.altaIncierta = false;
+              await this.persistirServicios();
+            } catch (e: any) {
+              if ([400, 401, 403, 404, 422].includes(e.status)) s.altaIncierta = false;
+              await this.persistirServicios();
+              throw e;
+            }
+          } else {
+            await firstValueFrom(this.serviciosApi.actualizarServicio(s.remotoId, datos));
+          }
+          if (s.imagen?.startsWith('data:')) {
+            const blob = await (await fetch(s.imagen)).blob();
+            const archivo = new File([blob], 'servicio.' + blob.type.split('/')[1], { type: blob.type });
+            const foto = await firstValueFrom(this.serviciosApi.subirFotoServicio(s.remotoId!, archivo));
+            s.imagen = foto.data.imagen_url;
+          }
+          s.pendiente = false;
+          await this.persistirServicios();
+        } catch (e: any) { fallo = e.error?.message || e.message || 'No se pudo sincronizar un servicio.'; }
+      }
+      const respuesta = await firstValueFrom(this.serviciosApi.obtenerServicios(id));
+      const pendientes = this.registros.filter(s => s.pendiente);
+      this.registros = [...pendientes, ...respuesta.data.servicios.filter(s => !pendientes.some(r => r.remotoId === s.id)).map(s => this.desdeApi(s))];
+      await this.persistirServicios();
+      this.dashboardNegocio = (await firstValueFrom(this.negocioService.obtenerDashboard(id))).data;
+      if (fallo) this.errorServicio = fallo;
+      else if (pendientes.length) this.mostrarToast('Servicios guardados', 'Hay cambios pendientes de sincronizar.', true);
+      else this.mostrarToast('¡Catálogo actualizado!', 'Tus servicios están sincronizados.', false);
+    } catch (e: any) { this.errorServicio = e.error?.message || 'No se pudo sincronizar. Tus cambios locales se conservan.'; }
+    finally { this.guardandoServicio = false; this.cdr.markForCheck(); }
+  }
+
   async agregarServicio(): Promise<void> {
-    if (!this.serviciosListos || this.guardandoServicio) return;
+    if (!this.serviciosListos || this.guardandoServicio || this.negocioId === null) return;
     this.cerrarToast();
     const nombre = this.nuevoServicio.trim();
     const precio = Number(this.nuevoPrecio);
     const duracion = Number(this.nuevaDuracion);
-    if (!nombre || !Number.isFinite(precio) || precio <= 0 ||
-      !Number.isInteger(duracion) || duracion <= 0 || !this.imagenServicio) {
-      this.errorServicio = 'Completa el nombre, precio, duración y fotografía.';
-      return;
+    if (!nombre || nombre.length > 150 || this.nuevoPrecio === null || !Number.isFinite(precio) || precio <= 0 ||
+        !Number.isInteger(duracion) || duracion <= 0 || duracion > 32767 || !this.imagenServicio || !this.categoriaServicio) {
+      this.errorServicio = 'Completa nombre, categoría, precio, duración y fotografía.'; return;
     }
-    const anterior = this.servicios.find(s => s.id === this.editandoServicioId);
-    const servicio: Servicio = {
-      id: anterior?.id ?? Math.max(0, ...this.servicios.map(s => s.id)) + 1,
-      localId: anterior?.localId ?? crypto.randomUUID(),
-      nombre, precio, duracion, imagen: this.imagenServicio, pendiente: true
-    };
-    const siguientes = anterior ? this.servicios.map(s => s.id === anterior.id ? servicio : s)
-      : [...this.servicios, servicio];
+    const anterior = this.registros.find(s => s.id === this.editandoServicioId);
+    if (anterior?.altaIncierta) { this.errorServicio = 'Alta sin confirmar; revisa el servidor antes de modificarla.'; return; }
+    const servicio: Servicio = { ...anterior, id: anterior?.id ?? Math.min(0, ...this.registros.map(s => s.id)) - 1,
+      localId: anterior?.localId ?? crypto.randomUUID(), categoriaId: this.categoriaServicio,
+      nombre, precio, duracion, imagen: this.imagenServicio, pendiente: true };
     this.guardandoServicio = true;
+    const previos = this.registros;
     try {
-      await this.offline.guardar(this.cuenta, siguientes);
-      if (!this.activo) return;
-      this.servicios = siguientes;
-      this.paginaServicios = anterior ? this.paginaServicios : Math.max(1, this.totalPaginasServicios);
+      this.registros = anterior ? this.registros.map(s => s === anterior ? servicio : s) : [...this.registros, servicio];
+      await this.persistirServicios();
       this.cancelarEdicion();
-      if (this.enLinea) {
-        this.mostrarToast(
-          anterior ? '¡Servicio actualizado correctamente!' : '¡Servicio agregado correctamente!',
-          'Tu servicio se ha guardado exitosamente.',
-          false
-        );
-      } else {
-        this.mostrarToast(
-          anterior ? '¡Servicio actualizado sin conexión!' : '¡Servicio guardado sin conexión!',
-          'Tu servicio se guardó en este dispositivo. Se sincronizará cuando recuperes la conexión a internet.',
-          true
-        );
-      }
-    } catch {
-      this.errorServicio = 'No se pudo guardar el servicio. Revisa el espacio disponible e inténtalo nuevamente.';
-    } finally { this.guardandoServicio = false; this.cdr.markForCheck(); }
+      this.mostrarToast('¡Servicio guardado!', 'Cambios guardados en este dispositivo.', true);
+    } catch { this.registros = previos; this.errorServicio = 'No se pudo guardar el servicio.'; return; }
+    finally { this.guardandoServicio = false; this.cdr.markForCheck(); }
+    if (this.enLinea) await this.sincronizarServicios();
   }
 
   editarServicio(servicio: Servicio): void {
     this.editandoServicioId = servicio.id;
+    this.categoriaServicio = servicio.categoriaId ?? null;
     this.nuevoServicio = servicio.nombre;
     this.nuevoPrecio = servicio.precio;
     this.nuevaDuracion = servicio.duracion;
@@ -627,6 +925,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
 
   cancelarEdicion(): void {
     this.editandoServicioId = null;
+    this.categoriaServicio = null;
     this.nuevoServicio = '';
     this.nuevoPrecio = null;
     this.nuevaDuracion = 30;
@@ -636,25 +935,100 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
 
   async eliminarServicio(id: number): Promise<void> {
     if (!this.serviciosListos || this.guardandoServicio) return;
+    const s = this.registros.find(r => r.id === id);
+    if (!s || s.altaIncierta) return;
     this.guardandoServicio = true;
-    this.cerrarToast();
-    const siguientes = this.servicios.filter(s => s.id !== id);
+    const previos = this.registros;
     try {
-      await this.offline.guardar(this.cuenta, siguientes);
-      if (!this.activo) return;
-      this.servicios = siguientes;
+      this.registros = s.remotoId ? this.registros.map(r => r === s ? { ...r, borrado: true, pendiente: true } : r) : this.registros.filter(r => r !== s);
+      await this.persistirServicios();
       if (this.editandoServicioId === id) this.cancelarEdicion();
       this.paginaServicios = Math.min(this.paginaServicios, Math.max(1, this.totalPaginasServicios));
-      this.mostrarToast('¡Servicio eliminado!', 'El servicio ya no forma parte de tus servicios activos.', false);
-    } catch { this.errorServicio = 'No se pudo eliminar el servicio.'; }
+      this.mostrarToast('Servicio eliminado del catálogo local', 'Cambio guardado.', !!s.remotoId);
+    } catch { this.registros = previos; this.errorServicio = 'No se pudo eliminar el servicio.'; return; }
     finally { this.guardandoServicio = false; this.cdr.markForCheck(); }
+    if (this.enLinea) await this.sincronizarServicios();
   }
 
-  // Perfil del negocio
+  // Perfil del negocio conectado a la API
+  async cargarNegocios(): Promise<void> {
+    this.cargandoNegocio = true;
+    this.errorCargaNegocio = '';
+    try {
+      const respuesta = await firstValueFrom(this.negocioService.obtenerMisNegocios());
+      this.negocios = respuesta.data;
+      const negocio = this.negocios.find(n => n.activo);
+      if (!negocio) {
+        this.negocioActual = null;
+        this.dashboardNegocio = null;
+        this.seccion = 'perfil';
+        this.editarPerfil();
+        return;
+      }
+      await this.seleccionarNegocio(negocio);
+    } catch (error: any) {
+      this.errorCargaNegocio = error.error?.message || 'No se pudieron cargar tus negocios.';
+    } finally {
+      this.cargandoNegocio = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  async seleccionarNegocio(negocio: Negocio): Promise<void> {
+    if (!negocio.activo || this.guardandoPerfil || this.subiendoImagen || this.guardandoServicio || this.guardandoCita || this.guardandoHorarios) return;
+    this.negocioActual = negocio;
+    this.horariosListos = false;
+    this.horarios = [];
+    this.errorHorarios = '';
+    this.mensajeHorarios = '';
+    if (this.seccion === 'horarios') void this.cargarHorarios();
+    this.citas = [];
+    this.vistaCitas = 'activas';
+    this.limpiarFiltrosCitas();
+    this.mensajeCitas = '';
+    this.errorCitas = '';
+    void this.cargarCitas();
+    this.serviciosListos = false;
+    this.servicios = [];
+    this.dashboardNegocio = null;
+    this.tipoNegocio = 'Sin categoría';
+    this.editandoPerfil = false;
+    this.mensajePerfil = '';
+    this.errorPerfil = '';
+    this.aplicarDatosNegocio(negocio);
+    this.cdr.markForCheck();
+    try {
+      const [perfil, dashboard] = await Promise.all([
+        firstValueFrom(this.negocioService.obtenerNegocioPorId(negocio.id)),
+        firstValueFrom(this.negocioService.obtenerDashboard(negocio.id))
+      ]);
+      if (this.negocioId !== negocio.id) return;
+      this.tipoNegocio = perfil.data.categorias.map(c => c.nombre).join(', ') || 'Sin categoría';
+      this.dashboardNegocio = dashboard.data;
+    } catch (error: any) {
+      if (this.negocioId === negocio.id) this.errorPerfil = error.error?.message || 'No se pudo cargar toda la información.';
+    } finally { this.cdr.markForCheck(); }
+    if (this.negocioId === negocio.id) await this.cargarServicios(negocio.id);
+  }
+
+  cambiarSucursal(id: number): void {
+    const negocio = this.negocios.find(n => n.id === id && n.activo);
+    if (negocio) void this.seleccionarNegocio(negocio);
+  }
+
+  private aplicarDatosNegocio(negocio: Negocio): void {
+    this.nombreNegocio = negocio.nombre;
+    this.telefonoNegocio = negocio.telefono ?? '';
+    this.direccionNegocio = negocio.direccion ?? '';
+    this.descripcionNegocio = negocio.descripcion ?? '';
+    this.fotoNegocio = negocio.logo_url;
+    this.portadaNegocio = negocio.portada_url;
+  }
+
   editarPerfil(): void {
     this.perfilFormulario = {
-      nombre: this.nombreNegocio,
-      tipo: this.tipoNegocio,
+      nombre: this.negocioActual?.nombre ?? '',
+      tipo: this.negocioActual ? this.tipoNegocio : '',
       telefono: this.telefonoNegocio,
       direccion: this.direccionNegocio,
       descripcion: this.descripcionNegocio
@@ -664,22 +1038,45 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.editandoPerfil = true;
   }
 
-  guardarPerfil(): void {
-    const nombre = this.perfilFormulario.nombre.trim();
-    const tipo = this.perfilFormulario.tipo.trim();
-    if (!nombre || !tipo) {
-      this.errorPerfil = 'El nombre y la categoría son obligatorios.';
+  async guardarPerfil(): Promise<void> {
+    if (this.guardandoPerfil || this.subiendoImagen || this.cargandoNegocio || this.errorCargaNegocio) return;
+    this.errorPerfil = '';
+    this.mensajePerfil = '';
+    if (!navigator.onLine) {
+      this.errorPerfil = 'Necesitas conexión a internet para guardar el perfil.';
       return;
     }
-
-    this.nombreNegocio = nombre;
-    this.tipoNegocio = tipo;
-    this.telefonoNegocio = this.perfilFormulario.telefono.trim();
-    this.direccionNegocio = this.perfilFormulario.direccion.trim();
-    this.descripcionNegocio = this.perfilFormulario.descripcion.trim();
-    this.editandoPerfil = false;
-    this.errorPerfil = '';
-    this.mensajePerfil = 'Información del negocio actualizada correctamente.';
+    const nombre = this.perfilFormulario.nombre.trim();
+    if (!nombre) { this.errorPerfil = 'El nombre del negocio es obligatorio.'; return; }
+    const datos: DatosNegocio = {
+      nombre,
+      telefono: this.perfilFormulario.telefono.trim(),
+      direccion: this.perfilFormulario.direccion.trim(),
+      descripcion: this.perfilFormulario.descripcion.trim()
+    };
+    this.guardandoPerfil = true;
+    const id = this.negocioId;
+    try {
+      const respuesta = await firstValueFrom(id !== null
+        ? this.negocioService.actualizarNegocio(id, datos)
+        : this.negocioService.crearNegocio(datos));
+      const negocio = respuesta.data;
+      this.negocios = id !== null ? this.negocios.map(n => n.id === id ? negocio : n) : [...this.negocios, negocio];
+      this.negocioActual = negocio;
+      this.aplicarDatosNegocio(negocio);
+      this.editandoPerfil = false;
+      this.mensajePerfil = id !== null ? 'Información del negocio actualizada correctamente.' : '¡Tu negocio ha sido registrado correctamente!';
+      if (id === null) {
+        this.tipoNegocio = 'Sin categoría';
+        void this.cargarCitas();
+        await this.cargarServicios(negocio.id);
+        try {
+          this.dashboardNegocio = (await firstValueFrom(this.negocioService.obtenerDashboard(negocio.id))).data;
+        } catch { this.dashboardNegocio = null; }
+      }
+    } catch (error: any) {
+      this.errorPerfil = error.error?.message || 'No se pudo guardar la información del negocio.';
+    } finally { this.guardandoPerfil = false; this.cdr.markForCheck(); }
   }
 
   cancelarEdicionPerfil(): void {
@@ -687,41 +1084,34 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.errorPerfil = '';
   }
 
-  cambiarImagenPerfil(event: Event, tipo: 'foto' | 'portada'): void {
+  async cambiarImagenPerfil(event: Event, tipo: 'foto' | 'portada'): Promise<void> {
     const input = event.target as HTMLInputElement;
     const archivo = input.files?.[0];
-    if (!archivo) return;
+    input.value = '';
+    if (!archivo || this.subiendoImagen || this.guardandoPerfil || this.cargandoNegocio) return;
     this.errorPerfil = '';
     this.mensajePerfil = '';
-
+    const id = this.negocioId;
+    if (id === null) { this.errorPerfil = 'Primero debes registrar tu negocio.'; return; }
+    if (!navigator.onLine) { this.errorPerfil = 'Necesitas conexión a internet para subir fotografías.'; return; }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
-      this.errorPerfil = 'Solo se permiten imágenes JPG, PNG o WEBP.';
-      input.value = '';
-      return;
+      this.errorPerfil = 'Solo se permiten imágenes JPG, PNG o WEBP.'; return;
     }
-    if (archivo.size > 2 * 1024 * 1024) {
-      this.errorPerfil = 'La imagen no puede superar los 2 MB.';
-      input.value = '';
-      return;
-    }
-
-    const lector = new FileReader();
-    lector.onload = () => {
-      if (typeof lector.result !== 'string') return;
-      if (tipo === 'foto') {
-        this.fotoNegocio = lector.result;
-      } else {
-        this.portadaNegocio = lector.result;
+    if (archivo.size > 5 * 1024 * 1024) { this.errorPerfil = 'La imagen no puede superar los 5 MB.'; return; }
+    this.subiendoImagen = true;
+    try {
+      const respuesta = await firstValueFrom(tipo === 'foto'
+        ? this.negocioService.subirFotoPerfil(id, archivo)
+        : this.negocioService.subirFotoPortada(id, archivo));
+      this.negocios = this.negocios.map(n => n.id === id ? { ...n, ...respuesta.data } : n);
+      if (this.negocioActual?.id === id) {
+        this.negocioActual = { ...this.negocioActual, ...respuesta.data };
+        this.aplicarDatosNegocio(this.negocioActual);
       }
-      this.mensajePerfil = 'Imagen actualizada correctamente.';
-      this.cdr.markForCheck();
-    };
-    lector.onerror = () => {
-      this.errorPerfil = 'No se pudo leer la imagen.';
-      this.cdr.markForCheck();
-    };
-    lector.readAsDataURL(archivo);
-    input.value = '';
+      this.mensajePerfil = tipo === 'foto' ? 'Fotografía de perfil actualizada correctamente.' : 'Fotografía de portada actualizada correctamente.';
+    } catch (error: any) {
+      this.errorPerfil = error.error?.message || 'No se pudo subir la fotografía.';
+    } finally { this.subiendoImagen = false; this.cdr.markForCheck(); }
   }
 
   cerrarSesion(): void {
