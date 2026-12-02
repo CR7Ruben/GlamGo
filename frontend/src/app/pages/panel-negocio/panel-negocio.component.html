@@ -28,7 +28,7 @@
                 <h2>{{ nombreNegocio }}</h2>
                 <p>{{ tipoNegocio }}</p>
                 <select *ngIf="negocios.length > 1" [ngModel]="negocioId"
-                    [disabled]="guardandoPerfil || subiendoImagen || cargandoNegocio || guardandoServicio || guardandoCita || guardandoHorarios"
+                    [disabled]="guardandoPerfil || subiendoImagen || cargandoNegocio || guardandoServicio || guardandoCita || guardandoHorarios || ocupadoEquipo"
                     (ngModelChange)="cambiarSucursal($event)" aria-label="Seleccionar sucursal">
                     <option *ngFor="let negocio of negocios" [ngValue]="negocio.id" [disabled]="!negocio.activo">{{
                         negocio.nombre }}</option>
@@ -75,11 +75,8 @@
                     <ng-template #inicialesHeader>{{ inicialesNegocio }}</ng-template>
                 </div>
             </header>
-            <p class="perfil-mensaje" *ngIf="cargandoNegocio">Cargando información de tu negocio...</p>
-            <div *ngIf="errorCargaNegocio" class="perfil-error">
-                {{ errorCargaNegocio }}
-                <button type="button" (click)="cargarNegocios()">Reintentar</button>
-            </div>
+            <div *ngIf="cargandoNegocio" class="glam-alerta glam-alerta-info" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><div class="glam-alerta-texto"><strong>Un momento</strong><span>Cargando información de tu negocio...</span></div></div>
+            <div *ngIf="errorCargaNegocio" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorCargaNegocio }}</span></div><button type="button" class="glam-alerta-reintentar" (click)="cargarNegocios()">Reintentar</button></div>
 
             <!-- Dashboard -->
             <ng-container *ngIf="seccion === 'dashboard'">
@@ -340,10 +337,10 @@
                         </button>
                     </div>
 
-                    <p *ngIf="!enLinea" class="perfil-error">Sin conexión. No puedes modificar citas.</p>
-                    <p *ngIf="cargandoCitas" class="perfil-mensaje">Cargando reservaciones...</p>
-                    <div *ngIf="errorCitas" class="perfil-error aviso-temporal" role="alert">{{ errorCitas }}<button type="button" class="aviso-cerrar" aria-label="Cerrar aviso" (click)="errorCitas = ''">×</button></div>
-                    <div *ngIf="mensajeCitas" class="perfil-mensaje aviso-temporal" role="status">{{ mensajeCitas }}<button type="button" class="aviso-cerrar" aria-label="Cerrar aviso" (click)="mensajeCitas = ''">×</button></div>
+                    <div *ngIf="!enLinea" class="glam-alerta glam-alerta-offline" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a11 11 0 0 1 5-2m5 1 4 2M8 16a6 6 0 0 1 6-1m-2 5h.01"/></svg></span><div class="glam-alerta-texto"><strong>Sin conexión</strong><span>No puedes modificar citas.</span></div></div>
+                    <div *ngIf="cargandoCitas" class="glam-alerta glam-alerta-info" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><div class="glam-alerta-texto"><strong>Un momento</strong><span>Cargando reservaciones...</span></div></div>
+                    <div *ngIf="errorCitas" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorCitas }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorCitas = ''">×</button></div>
+                    <div *ngIf="mensajeCitas" class="glam-alerta glam-alerta-exito" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><div class="glam-alerta-texto"><strong>Operación exitosa</strong><span>{{ mensajeCitas }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="mensajeCitas = ''">×</button></div>
 
                     <!-- Lista de Citas -->
                     <div class="citas-lista">
@@ -488,12 +485,13 @@
                 </div>
 
                 <div class="toast-servicio" *ngIf="mensajeServicio || errorServicio" [class.toast-error]="errorServicio"
-                    [class.toast-offline]="!enLinea && !errorServicio" role="alert">
+                    [class.toast-offline]="mostrarPendiente && !errorServicio" [class.toast-success]="!errorServicio && !mostrarPendiente" role="alert">
                     <div class="toast-icon">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="10" />
-                            <path *ngIf="!errorServicio" d="m8 12 3 3 5-6" />
+                            <path *ngIf="!errorServicio && !mostrarPendiente" d="m8 12 3 3 5-6" />
+                            <path *ngIf="!errorServicio && mostrarPendiente" d="M12 7v5l3 2" />
                             <path *ngIf="errorServicio" d="M12 7v6 M12 16h.01" />
                         </svg>
                     </div>
@@ -595,9 +593,7 @@
                                 <input id="fotoServicio" type="file" accept="image/jpeg,image/png,image/webp"
                                     (change)="subirImagenServicio($event)" hidden>
                             </div>
-                            <p class="servicio-imagen-error" *ngIf="errorImagen">
-                                {{ errorImagen }}
-                            </p>
+                            <div *ngIf="errorImagen" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorImagen }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorImagen = ''">×</button></div>
                         </div>
 
                         <!-- Guardar / Cancelar -->
@@ -690,13 +686,37 @@
                 </div>
             </section>
 
+            <section *ngIf="seccion === 'equipo'" class="equipo-section">
+              <div class="citas-intro"><div><span class="citas-eyebrow">GESTIÓN DE PERSONAL</span><h2>Tu talento, tu equipo</h2><p>Administra los profesionales, sus servicios y su disponibilidad por sucursal.</p></div><div class="citas-intro-icon">♙</div></div>
+              <div class="equipo-metricas"><article class="metric"><span>Total de profesionales</span><strong>{{ equipo.length }}</strong></article><article class="metric"><span>Activos</span><strong>{{ activosEquipo }}</strong></article><article class="metric"><span>Inactivos</span><strong>{{ equipo.length - activosEquipo }}</strong></article></div>
+              <div class="equipo-panel">
+                <div class="equipo-barra"><div><h2>Mi equipo</h2><p>{{ nombreNegocio }}</p></div><button class="equipo-primario" [disabled]="ocupadoEquipo || !enLinea || !equipoListo" (click)="abrirFormularioEquipo()">+ Nuevo profesional</button></div>
+                <div *ngIf="!enLinea" class="glam-alerta glam-alerta-offline" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a11 11 0 0 1 5-2m5 1 4 2M8 16a6 6 0 0 1 6-1m-2 5h.01"/></svg></span><div class="glam-alerta-texto"><strong>Sin conexión</strong><span>Las modificaciones están deshabilitadas.</span></div></div>
+                <div *ngIf="ocupadoEquipo" class="glam-alerta glam-alerta-info" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><div class="glam-alerta-texto"><strong>Un momento</strong><span>Procesando solicitud...</span></div></div>
+                <div *ngIf="errorEquipo" class="glam-alerta glam-alerta-advertencia" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.5 2.5 18a1.5 1.5 0 0 0 1.3 2h16.4a1.5 1.5 0 0 0 1.3-2L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/></svg></span><div class="glam-alerta-texto"><strong>Atención</strong><span>{{ errorEquipo }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorEquipo = ''">×</button></div>
+                <div *ngIf="mensajeEquipo" class="glam-alerta glam-alerta-exito" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><div class="glam-alerta-texto"><strong>Operación exitosa</strong><span>{{ mensajeEquipo }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="mensajeEquipo = ''">×</button></div>
+                <fieldset [disabled]="ocupadoEquipo || !enLinea" class="equipo-controles">
+                <div class="equipo-barra"><input type="search" placeholder="Buscar profesional" aria-label="Buscar profesional" [(ngModel)]="buscarEquipo"><select aria-label="Filtrar equipo" [(ngModel)]="filtroEquipo"><option value="todos">Todos</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select><button (click)="cargarEquipo()">Actualizar</button></div>
+                <p *ngIf="equipoListo && !equipoFiltrado.length">No hay profesionales para mostrar.</p>
+                <div class="equipo-grid"><article class="equipo-card" *ngFor="let e of equipoFiltrado"><div class="equipo-identidad"><div class="equipo-avatar"><img *ngIf="e.foto_url; else sinFotoEquipo" [src]="e.foto_url" alt="Foto de perfil"><ng-template #sinFotoEquipo>{{ inicialesCliente(e.nombre) }}</ng-template></div><div><h3>{{ e.nombre }}</h3><span class="equipo-estado" [class.inactivo]="!e.activo">{{ e.activo ? 'Activo' : 'Inactivo' }}</span></div></div><p>{{ e.descripcion || 'Sin descripción' }}</p><small>{{ e.total_servicios }} {{ e.total_servicios === 1 ? 'servicio asignado' : 'servicios asignados' }}</small><div class="equipo-acciones"><button *ngIf="e.activo" (click)="abrirFormularioEquipo(e)">Editar</button><label *ngIf="e.activo" class="equipo-foto">Fotografía<input type="file" accept="image/jpeg,image/png,image/webp" (change)="subirFotoEquipo(e,$event)"></label><button *ngIf="e.activo" (click)="abrirDetalleEquipo(e)">Gestionar</button><button (click)="confirmarEquipo=e">{{ e.activo ? 'Desactivar' : 'Reactivar' }}</button></div></article></div>
+                <div *ngIf="confirmarEquipo as e" class="equipo-editor" role="group" aria-label="Confirmar cambio de estado"><h3>{{ e.activo ? 'Desactivar' : 'Reactivar' }} a {{ e.nombre }}?</h3><p>La disponibilidad para nuevas reservas cambiará.</p><button (click)="confirmarEquipo=null">Cancelar</button> <button class="equipo-primario" (click)="cambiarEstadoEquipo()">Confirmar</button></div>
+                <div *ngIf="formEquipo" class="equipo-editor"><h3>{{ seleccionEquipo ? 'Editar profesional' : 'Nuevo profesional' }}</h3><label>Nombre<input [(ngModel)]="nombreEquipo" maxlength="120" required></label><label>Descripción<textarea [(ngModel)]="descripcionEquipo" maxlength="2000" rows="3"></textarea></label><button (click)="cerrarDetalleEquipo()">Cancelar</button> <button class="equipo-primario" (click)="guardarEquipo()">Guardar</button></div>
+                <div *ngIf="seleccionEquipo && !formEquipo" class="equipo-editor"><div class="equipo-barra"><h3>Gestionar a {{ seleccionEquipo.nombre }}</h3><button (click)="cerrarDetalleEquipo()">Cerrar</button></div><ng-container *ngIf="detalleEquipoListo">
+                  <h4>Servicios asignados</h4><div class="equipo-linea" *ngFor="let servicio of serviciosEquipo"><span>{{ servicio.nombre }}</span><button (click)="asignarEquipo(servicio.id,true)">Quitar</button></div><p *ngIf="!serviciosEquipo.length">Sin servicios asignados.</p><div class="equipo-barra"><select [(ngModel)]="servicioEquipoId" aria-label="Servicio a asignar"><option [ngValue]="null">Seleccionar servicio</option><option *ngFor="let servicio of disponiblesEquipo" [ngValue]="servicio.id">{{ servicio.nombre }}</option></select><button class="equipo-primario" [disabled]="servicioEquipoId===null" (click)="asignarEquipo(servicioEquipoId)">Asignar</button></div>
+                  <h4>Horario semanal</h4><p>La disponibilidad efectiva también depende del horario del negocio.</p><div class="equipo-jornada" *ngFor="let d of jornadasEquipo"><label class="horario-switch"><input type="checkbox" role="switch" [(ngModel)]="d.abierto" [attr.aria-label]="d.nombre"><span class="horario-switch-track" aria-hidden="true"></span><span class="horario-switch-text">{{ d.nombre }}<small>{{ d.abierto ? 'Laboral' : 'Descanso' }}</small></span></label><input type="time" [(ngModel)]="d.inicio" [disabled]="!d.abierto" [attr.aria-label]="'Entrada '+d.nombre"><input type="time" [(ngModel)]="d.fin" [disabled]="!d.abierto" [attr.aria-label]="'Salida '+d.nombre"></div><button class="equipo-primario" (click)="guardarJornadasEquipo()">Guardar horario</button>
+                  <h4>Ausencias</h4><div class="equipo-linea" *ngFor="let a of ausenciasEquipo"><span>{{ a.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ a.motivo || 'Sin motivo' }}</span><button (click)="gestionarAusenciaEquipo(a.id)">Eliminar</button></div><div class="equipo-barra"><input type="date" aria-label="Fecha de ausencia" [(ngModel)]="fechaAusencia" [min]="hoyEquipo"><input placeholder="Motivo (opcional)" aria-label="Motivo" maxlength="255" [(ngModel)]="motivoAusencia"><button class="equipo-primario" (click)="gestionarAusenciaEquipo()">Registrar ausencia</button></div>
+                </ng-container><button *ngIf="!detalleEquipoListo" (click)="abrirDetalleEquipo(seleccionEquipo)">Reintentar consulta</button></div>
+                </fieldset>
+              </div>
+            </section>
+
             <section *ngIf="seccion === 'horarios'" class="horarios-section">
                 <div class="citas-intro"><div><span class="citas-eyebrow">DISPONIBILIDAD SEMANAL</span><h2>Horario de atención</h2><p>Configura los días en que tus clientes pueden reservar en {{ nombreNegocio }}. Zona horaria: Sonora.</p></div><div class="citas-intro-icon">◷</div></div>
                 <div class="citas-panel">
                     <div class="citas-panel-heading"><div><h2>Mi semana</h2><p>Los días sin configurar no permiten reservaciones.</p></div><span class="citas-count" *ngIf="horariosListos">{{ diasAbiertos }} de 7 días abiertos</span></div>
-                    <p class="perfil-error" *ngIf="!enLinea">Sin conexión. No puedes modificar horarios.</p>
-                    <p class="perfil-mensaje" *ngIf="cargandoHorarios">Consultando horarios...</p>
-                    <div class="perfil-error aviso-temporal" *ngIf="errorHorarios && !horariosListos" role="alert">{{ errorHorarios }}<button type="button" class="aviso-cerrar" (click)="errorHorarios = ''" aria-label="Cerrar aviso">×</button></div>
+                    <div *ngIf="!enLinea" class="glam-alerta glam-alerta-offline" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a11 11 0 0 1 5-2m5 1 4 2M8 16a6 6 0 0 1 6-1m-2 5h.01"/></svg></span><div class="glam-alerta-texto"><strong>Sin conexión</strong><span>No puedes modificar horarios.</span></div></div>
+                    <div *ngIf="cargandoHorarios" class="glam-alerta glam-alerta-info" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><div class="glam-alerta-texto"><strong>Un momento</strong><span>Consultando horarios...</span></div></div>
+                    <div *ngIf="errorHorarios && !horariosListos" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorHorarios }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorHorarios = ''">×</button></div>
                     <button class="secondary-btn" type="button" *ngIf="!horariosListos && !cargandoHorarios" [disabled]="!enLinea || negocioId === null" (click)="cargarHorarios()">Consultar horarios</button>
                     <ng-container *ngIf="horariosListos">
                         <div class="horario-dia" *ngFor="let dia of horarios">
@@ -710,8 +730,8 @@
                         </div>
                         <p class="horario-nota">Los cambios afectan la disponibilidad futura. Revisa las citas existentes antes de modificar tus horarios.</p>
                         <div class="horario-guardado" [attr.aria-busy]="guardandoHorarios">
-                            <div class="horario-aviso horario-aviso-error" *ngIf="errorHorarios" role="alert"><span aria-hidden="true">!</span><div>{{ errorHorarios }}</div><button type="button" class="aviso-cerrar" (click)="errorHorarios = ''" aria-label="Cerrar aviso">×</button></div>
-                            <div class="horario-aviso horario-aviso-exito" *ngIf="mensajeHorarios" role="status"><span aria-hidden="true">✓</span><div><strong>{{ mensajeHorarios }}</strong><small>La disponibilidad de tu negocio se ha actualizado.</small></div><button type="button" class="aviso-cerrar" (click)="mensajeHorarios = ''" aria-label="Cerrar aviso">×</button></div>
+                            <div *ngIf="errorHorarios" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorHorarios }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorHorarios = ''">×</button></div>
+                            <div *ngIf="mensajeHorarios" class="glam-alerta glam-alerta-exito" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><div class="glam-alerta-texto"><strong>Operación exitosa</strong><span>{{ mensajeHorarios }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="mensajeHorarios = ''">×</button></div>
                             <div class="horario-acciones">
                                 <span aria-live="polite">{{ guardandoHorarios ? 'Actualizando disponibilidad...' : cambiosHorarios ? 'Cambios sin guardar' : 'Sin cambios pendientes' }}</span>
                                 <button type="button" class="horario-guardar-btn" [disabled]="!enLinea || guardandoHorarios || !cambiosHorarios" (click)="guardarHorarios()">
@@ -798,8 +818,8 @@
                     </article>
                 </div>
 
-                <div class="perfil-mensaje aviso-temporal" role="status" *ngIf="mensajePerfil">{{ mensajePerfil }}<button type="button" class="aviso-cerrar" aria-label="Cerrar aviso" (click)="mensajePerfil = ''">×</button></div>
-                <div class="perfil-error aviso-temporal" role="alert" *ngIf="errorPerfil">{{ errorPerfil }}<button type="button" class="aviso-cerrar" aria-label="Cerrar aviso" (click)="errorPerfil = ''">×</button></div>
+                <div *ngIf="mensajePerfil" class="glam-alerta glam-alerta-exito" role="status"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><div class="glam-alerta-texto"><strong>Operación exitosa</strong><span>{{ mensajePerfil }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="mensajePerfil = ''">×</button></div>
+                <div *ngIf="errorPerfil" class="glam-alerta glam-alerta-error" role="alert"><span class="glam-alerta-icono"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div class="glam-alerta-texto"><strong>Algo salió mal</strong><span>{{ errorPerfil }}</span></div><button type="button" class="glam-alerta-cerrar" aria-label="Cerrar aviso" (click)="errorPerfil = ''">×</button></div>
                 <div class="perfil-card">
                     <div class="perfil-card-header">
                         <h3>Información del negocio</h3>

@@ -1,3 +1,4 @@
+import { EstilistasService, Estilista, JornadaEstilista, AusenciaEstilista } from '../../services/estilistas.service';
 import { HorariosService, HorarioInput } from '../../services/horarios.service';
 import { CitasService, CitaApi } from '../../services/citas.service';
 import { ChangeDetectorRef, Component, OnInit, OnDestroy, HostListener } from '@angular/core';
@@ -17,7 +18,7 @@ import { AuthService } from '../../services/auth.service';
 import { FeedbackComponent } from '../../components/feedback/feedback.component';
 Chart.register(...registerables);
 
-type Seccion = 'dashboard' | 'citas' | 'servicios' | 'horarios' | 'feedback' | 'perfil';
+type Seccion = 'dashboard' | 'citas' | 'servicios' | 'horarios' | 'equipo' | 'feedback' | 'perfil';
 type Estado = 'Confirmada' | 'Pendiente' | 'Cancelada' | 'Completada' | 'No asistió' | 'Expirada';
 type FiltroEstado = Estado | 'Todas';
 type VistaCitas = 'activas' | 'historial';
@@ -114,6 +115,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       'citas',
       'servicios',
       'horarios',
+      'equipo',
       'feedback',
       'perfil'
     ];
@@ -162,7 +164,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
 
     if (estabaSinConexion && this.enLinea) {
       if (this.negocioId === null) void this.cargarNegocios();
-      else { void this.sincronizarServicios(); void this.cargarCitas(); if (this.seccion === 'horarios' && !this.horariosListos) void this.cargarHorarios(); }
+      else { void this.sincronizarServicios(); void this.cargarCitas(); if (this.seccion === 'equipo') void this.cargarEquipo(); if (this.seccion === 'horarios' && !this.horariosListos) void this.cargarHorarios(); }
     }
 
     this.cdr.markForCheck();
@@ -275,6 +277,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       { id: 'dashboard', label: 'Dashboard', icono: '▦' },
       { id: 'citas', label: 'Citas', icono: '◷' },
       { id: 'servicios', label: 'Servicios', icono: '✂' },
+      { id: 'equipo', label: 'Equipo', icono: '♙' },
       { id: 'horarios', label: 'Horarios', icono: '◷' },
       { id: 'feedback', label: 'Feedback', icono: '★' },
       { id: 'perfil', label: 'Mi perfil', icono: '♙' }
@@ -377,6 +380,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     private serviciosApi: ServiciosService,
     private citasApi: CitasService,
     private horariosApi: HorariosService,
+    private equipoApi: EstilistasService,
     private http: HttpClient
   ) { }
 
@@ -399,6 +403,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       citas: 'Gestión de citas',
       servicios: 'Mis servicios',
       horarios: 'Horarios del negocio',
+      equipo: 'Mi equipo',
       feedback: 'Opiniones y reseñas',
       perfil: 'Mi perfil'
     };
@@ -408,6 +413,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
 
   irA(seccion: Seccion): void {
     this.seccion = seccion;
+    if (seccion === 'equipo') void this.cargarEquipo();
     if (seccion === 'horarios' && !this.horariosListos) void this.cargarHorarios();
     if (seccion === 'citas' || seccion === 'dashboard') void this.cargarCitas();
 
@@ -420,6 +426,56 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.paginaServicios = 1;
     this.paginaActividad = 1;
   }
+
+
+  equipo: Estilista[] = [];
+  ocupadoEquipo = false;
+  equipoListo = false;
+  filtroEquipo = 'todos';
+  buscarEquipo = '';
+  seleccionEquipo: Estilista | null = null;
+  formEquipo = false;
+  nombreEquipo = '';
+  descripcionEquipo = '';
+  confirmarEquipo: Estilista | null = null;
+  serviciosEquipo: ServicioApi[] = [];
+  catalogoEquipo: ServicioApi[] = [];
+  servicioEquipoId: number | null = null;
+  jornadasEquipo: (JornadaEstilista & {nombre:string; abierto:boolean})[] = [];
+  ausenciasEquipo: AusenciaEstilista[] = [];
+  fechaAusencia = '';
+  motivoAusencia = '';
+  detalleEquipoListo = false;
+  private textoEquipo(v: string): string {
+    return v.replaceAll('esta estilista', 'este profesional').replaceAll('la estilista', 'el profesional').replaceAll('una estilista', 'un profesional').replaceAll('Estilista desactivada', 'Profesional desactivado').replaceAll('Estilista reactivada', 'Profesional reactivado').replaceAll('Estilista actualizada', 'Profesional actualizado').replaceAll('Estilista creada', 'Profesional registrado');
+  }
+  get errorEquipo() { return this.avisos.get('errorEquipo') ?? ''; }
+  set errorEquipo(v:string) { this.asignarAviso('errorEquipo',this.textoEquipo(v)); }
+  get mensajeEquipo() { return this.avisos.get('mensajeEquipo') ?? ''; }
+  set mensajeEquipo(v:string) { this.asignarAviso('mensajeEquipo',this.textoEquipo(v)); }
+  get activosEquipo() { return this.equipo.filter(e=>e.activo).length; }
+  get equipoFiltrado() { return this.equipo.filter(e=>(this.filtroEquipo==='todos'||e.activo===(this.filtroEquipo==='activos')) && e.nombre.toLowerCase().includes(this.buscarEquipo.trim().toLowerCase())); }
+  get disponiblesEquipo() { return this.catalogoEquipo.filter(s=>!this.serviciosEquipo.some(a=>a.id===s.id)); }
+  get hoyEquipo() { return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Hermosillo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
+  private async operacionEquipo(fn:(b:number)=>Promise<void>):Promise<void> {
+    const b=this.negocioId;
+    if(b===null||this.ocupadoEquipo||!this.activo) return;
+    if(!this.enLinea){this.errorEquipo='Necesitas conexión a internet.';return;}
+    this.ocupadoEquipo=true; this.errorEquipo=''; this.mensajeEquipo=''; this.cdr.markForCheck();
+    try { await fn(b); } catch(e:any) { if(this.activo) this.errorEquipo=e.error?.message||e.message||'No se pudo completar la operación.'; }
+    finally {this.ocupadoEquipo=false; if(this.activo)this.cdr.markForCheck();}
+  }
+  private async leerEquipo(b:number) { const r=await firstValueFrom(this.equipoApi.listar(b)); this.equipo=r.data.estilistas; this.equipoListo=true; if(this.seleccionEquipo) this.seleccionEquipo=this.equipo.find(e=>e.id===this.seleccionEquipo?.id)??null; }
+  async cargarEquipo() { await this.operacionEquipo(async b=>{this.equipoListo=false;await this.leerEquipo(b);}); }
+  abrirFormularioEquipo(e?:Estilista) { this.seleccionEquipo=e??null; this.detalleEquipoListo=false; this.nombreEquipo=e?.nombre??''; this.descripcionEquipo=e?.descripcion??''; this.formEquipo=true; }
+  cerrarDetalleEquipo() { this.formEquipo=false; this.seleccionEquipo=null; this.detalleEquipoListo=false; }
+  async guardarEquipo() { const nombre=this.nombreEquipo.trim(); if(!nombre){this.errorEquipo='Escribe el nombre.';return;} const e=this.seleccionEquipo; await this.operacionEquipo(async b=>{const datos={nombre,descripcion:this.descripcionEquipo.trim()||null}; const r=await firstValueFrom(e?this.equipoApi.editar(b,e.id,datos):this.equipoApi.crear(b,datos)); this.formEquipo=false; this.seleccionEquipo=null; await this.leerEquipo(b); this.mensajeEquipo=r.message;}); }
+  async subirFotoEquipo(e:Estilista,event:Event) { const input=event.target as HTMLInputElement; const f=input.files?.[0]; input.value=''; if(!f)return; if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>5*1024*1024){this.errorEquipo='Selecciona JPG, PNG o WEBP de hasta 5 MB.';return;} await this.operacionEquipo(async b=>{const r=await firstValueFrom(this.equipoApi.foto(b,e.id,f)); await this.leerEquipo(b); this.mensajeEquipo=r.message;}); }
+  async cambiarEstadoEquipo() {const e=this.confirmarEquipo;if(!e)return;this.confirmarEquipo=null;await this.operacionEquipo(async b=>{const r=await firstValueFrom(this.equipoApi.estado(b,e.id,!e.activo));this.cerrarDetalleEquipo();await this.leerEquipo(b);this.mensajeEquipo=r.message;});}
+  async abrirDetalleEquipo(e:Estilista) { await this.operacionEquipo(async b=>{this.formEquipo=false;this.seleccionEquipo=e;this.detalleEquipoListo=false;this.servicioEquipoId=null;this.fechaAusencia='';this.motivoAusencia=''; const [a,c,j,x]=await Promise.all([firstValueFrom(this.equipoApi.servicios(b,e.id)),firstValueFrom(this.serviciosApi.obtenerServicios(b)),firstValueFrom(this.equipoApi.horarios(b,e.id)),firstValueFrom(this.equipoApi.ausencias(b,e.id))]);this.serviciosEquipo=a.data.servicios;this.catalogoEquipo=c.data.servicios;this.ausenciasEquipo=x.data.ausencias;this.jornadasEquipo=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'].map((nombre,i)=>{const dia_semana=(i+1)%7;const d=j.data.horarios.find(v=>v.dia_semana===dia_semana);return {nombre,dia_semana,abierto:!!d,inicio:d?.inicio.slice(0,5)??'09:00',fin:d?.fin.slice(0,5)??'18:00'};});this.detalleEquipoListo=true;}); }
+  async asignarEquipo(id:number|null,quitar=false) {const e=this.seleccionEquipo;if(!e?.activo||id===null)return;await this.operacionEquipo(async b=>{const r=await firstValueFrom(quitar?this.equipoApi.quitar(b,e.id,id):this.equipoApi.asignar(b,e.id,id));this.serviciosEquipo=(await firstValueFrom(this.equipoApi.servicios(b,e.id))).data.servicios;this.servicioEquipoId=null;await this.leerEquipo(b);this.mensajeEquipo=r.message;});}
+  async guardarJornadasEquipo() {const e=this.seleccionEquipo;if(!e?.activo)return;const horarios=this.jornadasEquipo.filter(d=>d.abierto).map(({dia_semana,inicio,fin})=>({dia_semana,inicio,fin}));if(horarios.some(d=>!d.inicio||!d.fin||d.inicio>=d.fin)){this.errorEquipo='Revisa las horas de entrada y salida.';return;}await this.operacionEquipo(async b=>{const r=await firstValueFrom(this.equipoApi.guardarHorarios(b,e.id,horarios));this.mensajeEquipo=r.message;});}
+  async gestionarAusenciaEquipo(id?:number) {const e=this.seleccionEquipo;if(!e?.activo)return;if(id===undefined&&(!this.fechaAusencia||this.fechaAusencia<this.hoyEquipo)){this.errorEquipo='Selecciona una fecha actual o futura.';return;}await this.operacionEquipo(async b=>{const r=await firstValueFrom(id===undefined?this.equipoApi.crearAusencia(b,e.id,this.fechaAusencia,this.motivoAusencia.trim()):this.equipoApi.quitarAusencia(b,e.id,id));this.ausenciasEquipo=(await firstValueFrom(this.equipoApi.ausencias(b,e.id))).data.ausencias;this.fechaAusencia='';this.motivoAusencia='';this.mensajeEquipo=r.message;});}
 
   // Horarios semanales por sucursal
   horarios: (HorarioInput & { nombre: string; configurado: boolean })[] = [];
@@ -975,8 +1031,10 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   }
 
   async seleccionarNegocio(negocio: Negocio): Promise<void> {
-    if (!negocio.activo || this.guardandoPerfil || this.subiendoImagen || this.guardandoServicio || this.guardandoCita || this.guardandoHorarios) return;
+    if (!negocio.activo || this.guardandoPerfil || this.subiendoImagen || this.guardandoServicio || this.guardandoCita || this.guardandoHorarios || this.ocupadoEquipo) return;
     this.negocioActual = negocio;
+    this.equipo = []; this.seleccionEquipo = null; this.formEquipo = false; this.confirmarEquipo = null; this.errorEquipo = ''; this.mensajeEquipo = '';
+    if (this.seccion === 'equipo') void this.cargarEquipo();
     this.horariosListos = false;
     this.horarios = [];
     this.errorHorarios = '';
@@ -1063,6 +1121,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
       const negocio = respuesta.data;
       this.negocios = id !== null ? this.negocios.map(n => n.id === id ? negocio : n) : [...this.negocios, negocio];
       this.negocioActual = negocio;
+    this.equipo = []; this.seleccionEquipo = null; this.formEquipo = false; this.confirmarEquipo = null; this.errorEquipo = ''; this.mensajeEquipo = '';
+    if (this.seccion === 'equipo') void this.cargarEquipo();
       this.aplicarDatosNegocio(negocio);
       this.editandoPerfil = false;
       this.mensajePerfil = id !== null ? 'Información del negocio actualizada correctamente.' : '¡Tu negocio ha sido registrado correctamente!';
