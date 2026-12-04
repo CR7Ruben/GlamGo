@@ -1,0 +1,38 @@
+version: 2.1
+
+jobs:
+  build:
+    docker:
+      - image: cimg/node:20.20.0
+    steps:
+      - checkout
+      - run:
+          name: Instalar dependencias
+          command: |
+            cd frontend
+            npm ci
+      - run:
+          name: Compilar GlamGo
+          command: |
+            cd frontend
+            npm run build -- --configuration production
+
+  deploy:
+    docker:
+      - image: cimg/base:stable
+    steps:
+      - run:
+          name: Desplegar GlamGo en Render
+          command: |
+            curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK"
+
+workflows:
+  build-and-deploy:
+    jobs:
+      - build
+      - deploy:
+          requires:
+            - build
+          filters:
+            branches:
+              only: main
