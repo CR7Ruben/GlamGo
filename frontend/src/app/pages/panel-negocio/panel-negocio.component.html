@@ -43,7 +43,15 @@
                             <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z" />
                             <path d="M9 10h6M9 14h4" />
                         </svg>
-                        <ng-container *ngIf="item.id !== 'perfil' && item.id !== 'feedback'">{{ item.icono }}</ng-container>
+                        <svg *ngIf="item.id === 'citas'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="5" width="18" height="16" rx="2" />
+                            <path d="M16 3v4M8 3v4M3 10h18m-13 5 3 3 5-5" />
+                        </svg>
+                        <svg *ngIf="item.id === 'horarios'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                        </svg>
+                        <ng-container *ngIf="item.id !== 'perfil' && item.id !== 'feedback' && item.id !== 'citas' && item.id !== 'horarios'">{{ item.icono }}</ng-container>
                     </span>
                     {{ item.label }}
                 </button>
