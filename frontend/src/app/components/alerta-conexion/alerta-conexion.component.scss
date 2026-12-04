@@ -1,0 +1,96 @@
+// Alertas globales de conexión
+.conexion-global {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top));
+    right: 16px;
+    z-index: 10000;
+    width: min(420px, calc(100% - 32px));
+    pointer-events: none;
+    font-family: 'Roboto Condensed', 'Segoe UI', sans-serif;
+}
+
+.alerta-conexion {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--alert-border);
+    border-radius: 13px;
+    background: var(--alert-bg);
+    color: var(--alert-fg);
+    box-shadow: 0 8px 24px rgba(48, 33, 43, .12);
+    pointer-events: auto;
+    position: relative;
+    padding-right: 44px;
+
+    &.offline {
+        --alert-bg: #eef3fa;
+        --alert-fg: #45658c;
+        --alert-border: #d6e1ef;
+    }
+
+    &.online {
+        --alert-bg: #eaf6ee;
+        --alert-fg: #318a5b;
+        --alert-border: #c7e5d2;
+    }
+}
+
+.alerta-icono {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #ffffff99;
+}
+
+.alerta-texto {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+
+    strong {
+        font-size: 15px;
+    }
+
+    span {
+        font-size: 14px;
+    }
+}
+
+.alerta-cerrar {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 23px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(0, 0, 0, .05);
+    }
+}
+
+@media (max-width: 600px) {
+    .conexion-global {
+        top: max(8px, env(safe-area-inset-top));
+        right: 8px;
+        width: calc(100% - 16px);
+    }
+}

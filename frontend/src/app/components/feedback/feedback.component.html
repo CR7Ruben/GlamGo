@@ -1,344 +1,258 @@
-
 <section class="feedback">
 
-  <!-- ENCABEZADO -->
+  <header class="feedback-encabezado">
+    <p>
+      {{ modo === 'negocio'
+      ? 'Consulta y responde las reseñas de ' + nombreNegocio
+      : 'Cuéntanos cómo fue tu servicio en ' + nombreNegocio }}
+    </p>
+  </header>
 
-  <div class="feedback-encabezado">
+  <!-- Aviso de resultado -->
+  <div class="aviso" *ngIf="aviso" [ngClass]="tipo" role="status">
+    <span class="aviso-icono">
+      {{ tipo === 'exito' ? '✓' : tipo === 'error' ? '×' : '!' }}
+    </span>
     <div>
-      <p>
-        {{ modo === 'negocio'
-          ? 'Consulta y responde las reseñas de ' + nombreNegocio
-          : 'Cuéntanos cómo fue tu servicio en ' + nombreNegocio }}
-      </p>
+      <strong>
+        {{ tipo === 'exito' ? 'Operación exitosa' : tipo === 'error' ? 'Algo salió mal' : 'Atención' }}
+      </strong>
+      <p>{{ aviso }}</p>
     </div>
+    <button type="button" class="cerrar" (click)="cerrarAviso()" aria-label="Cerrar aviso">×</button>
   </div>
 
-  <!-- MENSAJES -->
-
-  <p class="mensaje exito" *ngIf="mensaje" role="status">
-    {{ mensaje }}
-  </p>
-
-  <p class="mensaje error" *ngIf="error" role="alert">
-    {{ error }}
-  </p>
-
-  <!-- ================================== -->
-  <!-- VISTA DEL CLIENTE -->
-  <!-- ================================== -->
-
-  <ng-container *ngIf="modo === 'cliente'; else vistaNegocio">
-
-    <form
-      class="tarjeta formulario"
-      (ngSubmit)="publicarResena()">
-
+  <!-- Vista del cliente -->
+  <ng-container *ngIf="modo === 'cliente'; else negocio">
+    <form class="tarjeta formulario" (ngSubmit)="publicarResena()">
       <h3>Tu opinión es importante</h3>
+      <p>Servicio: <strong>{{ servicioActual }}</strong></p>
 
-      <p>
-        Servicio:
-        <strong>{{ servicioActual }}</strong>
-      </p>
-
-      <label>¿Qué calificación le das?</label>
-
-      <div
-        class="estrellas seleccionar"
-        role="group"
-        aria-label="Calificación de 1 a 5 estrellas">
-
-        <button
-          type="button"
-          *ngFor="let numero of [1,2,3,4,5]"
-          [class.encendida]="numero <= calificacionNueva"
-          [attr.aria-label]="numero + ' estrellas'"
-          [attr.aria-pressed]="numero === calificacionNueva"
-          (click)="calificacionNueva = numero">
-          ★
-        </button>
-
+      <div class="estrellas seleccionar">
+        <button type="button" *ngFor="let n of [1, 2, 3, 4, 5]" [class.apagada]="n > calificacionNueva"
+          [attr.aria-label]="n + ' estrellas'" (click)="calificacionNueva = n">★</button>
       </div>
 
-      <label for="comentarioFeedback">
-        Tu comentario
-      </label>
+      <label for="comentario">Tu comentario</label>
+      <textarea id="comentario" name="comentario" [(ngModel)]="comentarioNuevo" maxlength="1000" rows="5"></textarea>
+      <small>{{ comentarioNuevo.length }}/1000 · Mínimo 10</small>
 
-      <textarea
-        id="comentarioFeedback"
-        name="comentarioFeedback"
-        [(ngModel)]="comentarioNuevo"
-        maxlength="1000"
-        rows="5"
-        placeholder="Describe tu experiencia con el servicio...">
-      </textarea>
-
-      <small>
-        {{ comentarioNuevo.length }}/1000 caracteres
-        · Mínimo 10
-      </small>
-
-      <button
-        type="submit"
-        class="boton-primario">
-        Publicar reseña
+      <button class="boton-primario" [disabled]="!enLinea || ocupado || publicada">
+        {{ publicada ? 'Reseña publicada' : 'Publicar reseña' }}
       </button>
-
     </form>
-
   </ng-container>
 
-  <!-- ================================== -->
-  <!-- VISTA DEL NEGOCIO -->
-  <!-- ================================== -->
+  <!-- Vista del negocio -->
+  <ng-template #negocio>
 
-  <ng-template #vistaNegocio>
-
-    <!-- ESTADÍSTICAS -->
-
+    <!-- Resumen -->
     <div class="resumen">
-
       <div class="tarjeta resumen-item">
         <span>Calificación promedio</span>
-
         <strong>
-          {{ promedio | number:'1.1-1' }}
-          <span class="estrella">★</span>
+          {{ listo ? (promedio | number:'1.1-1') : '—' }} <span class="estrella">★</span>
         </strong>
       </div>
 
       <div class="tarjeta resumen-item">
         <span>Reseñas recibidas</span>
-        <strong>{{ resenas.length }}</strong>
+        <strong>{{ listo ? resenas.length : '—' }}</strong>
+      </div>
+
+      <div class="tarjeta resumen-item">
+        <span>Respondidas</span>
+        <strong>{{ listo ? respondidas : '—' }}</strong>
       </div>
 
       <div class="tarjeta resumen-item">
         <span>Sin responder</span>
-        <strong>{{ sinResponder }}</strong>
+        <strong>{{ listo ? sinResponder : '—' }}</strong>
       </div>
-
     </div>
 
-    <!-- ================================== -->
-    <!-- LISTADO DE RESEÑAS -->
-    <!-- ================================== -->
+    <!-- Distribución de calificaciones -->
+    <div class="tarjeta distribucion" *ngIf="listo">
+      <h3>Distribución de calificaciones</h3>
+      <div class="barra-fila" *ngFor="let n of estrellas">
+        <span>{{ n }} ★</span>
+        <div class="barra">
+          <div [style.width.%]="porcentaje(n)"></div>
+        </div>
+        <span>{{ cantidad(n) }}</span>
+      </div>
+      <small>Incluye las reseñas ocultas.</small>
+    </div>
 
+    <!-- Listado de reseñas -->
     <div class="tarjeta listado">
-
       <div class="listado-encabezado">
         <div>
           <h3>Comentarios de clientes</h3>
           <p>Conoce lo que opinan de tus servicios.</p>
         </div>
-
-        <span>
-          {{ filtradas.length }} resultados
-        </span>
+        <button class="boton-secundario" type="button" [disabled]="!enLinea || ocupado || cargando"
+          (click)="cargar(true)">↻ Actualizar</button>
       </div>
 
-      <!-- FILTROS -->
-
+      <!-- Filtros -->
       <div class="filtros">
+        <input type="search" aria-label="Buscar reseñas" placeholder="Buscar cliente, servicio o comentario..."
+          [(ngModel)]="busqueda" (ngModelChange)="reiniciarPagina()">
 
-        <input
-          type="search"
-          aria-label="Buscar reseñas"
-          placeholder="Buscar cliente, servicio o comentario..."
-          [(ngModel)]="busqueda"
-          (ngModelChange)="reiniciarPagina()">
-
-        <select
-          aria-label="Filtrar por estrellas"
-          [(ngModel)]="filtro"
-          (ngModelChange)="reiniciarPagina()">
-
+        <select aria-label="Estrellas" [(ngModel)]="filtro" (ngModelChange)="reiniciarPagina()">
           <option value="Todas">Todas las estrellas</option>
-          <option value="5">5 estrellas</option>
-          <option value="4">4 estrellas</option>
-          <option value="3">3 estrellas</option>
-          <option value="2">2 estrellas</option>
-          <option value="1">1 estrella</option>
-
+          <option *ngFor="let n of estrellas" [value]="n">
+            {{ n }} {{ n === 1 ? 'estrella' : 'estrellas' }}
+          </option>
         </select>
 
+        <select aria-label="Estado de respuesta" [(ngModel)]="estado" (ngModelChange)="reiniciarPagina()">
+          <option value="todos">Todas las respuestas</option>
+          <option value="respondidas">Respondidas</option>
+          <option value="pendientes">Sin responder</option>
+        </select>
+
+        <select aria-label="Visibilidad" [(ngModel)]="visibilidad" (ngModelChange)="reiniciarPagina()">
+          <option value="todas">Todas las reseñas</option>
+          <option value="visibles">Visibles</option>
+          <option value="ocultas">Ocultas</option>
+        </select>
       </div>
 
-      <!-- SIN RESULTADOS -->
+      <!-- Estados de la lista -->
+      <p *ngIf="cargando" role="status">Cargando reseñas...</p>
+      <p *ngIf="fallo">No se pudo actualizar la lista. Presiona Actualizar para reintentar.</p>
+      <p *ngIf="listo">
+        {{ filtradas.length }} {{ filtradas.length === 1 ? 'resultado' : 'resultados' }}
+      </p>
 
-      <div
-        class="vacio"
-        *ngIf="filtradas.length === 0">
-
+      <div class="vacio" *ngIf="listo && !cargando && !fallo && !filtradas.length">
         <div class="vacio-icono">☆</div>
-
         <h3>No encontramos reseñas</h3>
-
-        <p>
-          Todavía no hay comentarios con estos filtros.
-        </p>
-
+        <p>No hay comentarios con estos filtros.</p>
       </div>
 
-      <!-- ================================== -->
-      <!-- RESEÑAS PAGINADAS -->
-      <!-- ================================== -->
-
-      <article
-        class="resena"
-        *ngFor="let resena of paginadas">
-
+      <!-- Reseña -->
+      <article class="resena" *ngFor="let r of paginadas">
         <div class="resena-cabecera">
-
           <div class="cliente">
-
-            <div class="avatar">
-              {{ resena.cliente.charAt(0) | uppercase }}
-            </div>
-
+            <div class="avatar">{{ r.cliente_nombre.charAt(0) | uppercase }}</div>
             <div>
-              <strong>{{ resena.cliente }}</strong>
-
-              <small>
-                {{ resena.servicio }}
-                · {{ resena.fecha | date:'dd/MM/yyyy' }}
-              </small>
+              <strong>{{ r.cliente_nombre }}</strong>
+              <small>{{ servicio(r) }} · {{ r.creado_en | date:'dd/MM/yyyy' }}</small>
             </div>
-
           </div>
 
-          <span
-            class="estrellas"
-            [attr.aria-label]="resena.calificacion + ' de 5 estrellas'">
-
-            <span
-              *ngFor="let numero of [1,2,3,4,5]"
-              [class.apagada]="numero > resena.calificacion">
-              ★
+          <div>
+            <span class="estado" [class.oculta]="r.oculta">
+              {{ r.oculta ? 'Oculta' : 'Visible' }}
             </span>
-
-          </span>
-
+            <span class="estrellas" [attr.aria-label]="r.calificacion + ' de 5 estrellas'">
+              <span *ngFor="let n of [1, 2, 3, 4, 5]" [class.apagada]="n > r.calificacion">★</span>
+            </span>
+          </div>
         </div>
 
-        <p class="comentario">
-          {{ resena.comentario }}
-        </p>
+        <p class="comentario">{{ r.comentario || 'Sin comentario escrito.' }}</p>
 
-        <!-- RESPUESTA PUBLICADA -->
+        <!-- Fotos de la reseña -->
+        <div class="fotos" *ngIf="r.fotos.length">
+          <button type="button" *ngFor="let f of r.fotos" (click)="foto = f.imagen_url" aria-label="Ampliar fotografía">
+            <img [src]="f.imagen_url" alt="Fotografía de la reseña" loading="lazy">
+          </button>
+        </div>
 
-        <div
-          class="respuesta"
-          *ngIf="
-            resena.respuesta &&
-            editandoRespuestaId !== resena.id
-          ">
-
+        <!-- Respuesta del negocio -->
+        <div class="respuesta" *ngIf="r.respuesta && editandoRespuestaId !== r.id">
           <strong>Respuesta del negocio</strong>
-
-          <p>{{ resena.respuesta }}</p>
-
+          <p>{{ r.respuesta }}</p>
+          <small>{{ r.respondido_en | date:'dd/MM/yyyy HH:mm' }}</small>
         </div>
 
-        <!-- EDITOR DE RESPUESTA -->
-
-        <div
-          class="editor-respuesta"
-          *ngIf="editandoRespuestaId === resena.id">
-
-          <label [for]="'respuesta-' + resena.id">
-            Tu respuesta
-          </label>
-
-          <textarea
-            [id]="'respuesta-' + resena.id"
-            [(ngModel)]="textoRespuesta"
-            rows="3"
-            maxlength="1000">
-          </textarea>
+        <!-- Editor de respuesta -->
+        <div class="editor-respuesta" *ngIf="editandoRespuestaId === r.id">
+          <label [for]="'respuesta-' + r.id">Tu respuesta</label>
+          <textarea [id]="'respuesta-' + r.id" [(ngModel)]="textoRespuesta" maxlength="1000" rows="3"
+            [disabled]="bloqueado"></textarea>
+          <small>{{ textoRespuesta.length }}/1000</small>
 
           <div class="acciones">
-
-            <button
-              type="button"
-              class="boton-secundario"
-              (click)="cancelarRespuesta()">
+            <button type="button" class="boton-secundario" (click)="cancelarRespuesta()">
               Cancelar
             </button>
-
-            <button
-              type="button"
-              class="boton-primario"
-              (click)="guardarRespuesta(resena)">
-              Guardar respuesta
-            </button>
-
+            <button type="button" class="boton-primario" [disabled]="bloqueado" (click)="guardarRespuesta(r)">Guardar
+              respuesta</button>
           </div>
-
         </div>
 
-        <!-- BOTÓN RESPONDER -->
+        <!-- Acciones -->
+        <div class="acciones" *ngIf="editandoRespuestaId !== r.id">
+          <button type="button" class="boton-secundario" [disabled]="bloqueado" (click)="responder(r)">
+            {{ r.respuesta ? 'Editar respuesta' : 'Responder' }}
+          </button>
 
-        <button
-          type="button"
-          class="boton-secundario"
-          *ngIf="editandoRespuestaId !== resena.id"
-          (click)="responder(resena)">
+          <button type="button" class="boton-peligro" *ngIf="r.respuesta" [disabled]="bloqueado"
+            (click)="confirmacion = { resena: r, accion: 'eliminar' }">Eliminar respuesta</button>
 
-          {{ resena.respuesta
-            ? 'Editar respuesta'
-            : 'Responder' }}
-
-        </button>
-
+          <button type="button" class="boton-secundario" [disabled]="bloqueado"
+            (click)="confirmacion = { resena: r, accion: 'visibilidad' }">
+            {{ r.oculta ? 'Restaurar reseña' : 'Ocultar reseña' }}
+          </button>
+        </div>
       </article>
 
-      <!-- ================================== -->
-      <!-- PAGINACIÓN -->
-      <!-- ================================== -->
-
-      <nav
-        class="paginacion"
-        *ngIf="totalPaginas > 1"
-        aria-label="Paginación de reseñas">
-
-        <span class="paginacion-info">
-          Mostrando
-          {{ inicioResultados }}–{{ finResultados }}
-          de {{ filtradas.length }} reseñas
-        </span>
-
+      <!-- Paginación -->
+      <nav class="paginacion" *ngIf="totalPaginas > 1" aria-label="Paginación">
+        <span>Página {{ paginaActual }} de {{ totalPaginas }}</span>
         <div class="paginas">
+          <button type="button" [disabled]="paginaActual === 1"
+            (click)="cambiarPagina(paginaActual - 1)">Anterior</button>
 
-          <button
-            type="button"
-            [disabled]="paginaActual === 1"
-            (click)="cambiarPagina(paginaActual - 1)">
-            Anterior
-          </button>
+          <button type="button" *ngFor="let p of paginas" [class.activa]="p === paginaActual"
+            (click)="cambiarPagina(p)">{{ p }}</button>
 
-          <button
-            type="button"
-            *ngFor="let pagina of paginas"
-            [class.activa]="paginaActual === pagina"
-            [attr.aria-current]="paginaActual === pagina ? 'page' : null"
-            (click)="cambiarPagina(pagina)">
-
-            {{ pagina }}
-
-          </button>
-
-          <button
-            type="button"
-            [disabled]="paginaActual === totalPaginas"
-            (click)="cambiarPagina(paginaActual + 1)">
-            Siguiente
-          </button>
-
+          <button type="button" [disabled]="paginaActual === totalPaginas"
+            (click)="cambiarPagina(paginaActual + 1)">Siguiente</button>
         </div>
-
       </nav>
-
     </div>
-
   </ng-template>
 
+  <!-- Confirmación de operación -->
+  <div class="modal-fondo" *ngIf="confirmacion as c" (click)="confirmacion = null">
+    <section class="modal" role="dialog" aria-modal="true" aria-label="Confirmar operación"
+      (click)="$event.stopPropagation()">
+
+      <h3>
+        {{ c.accion === 'eliminar'
+        ? 'Eliminar respuesta'
+        : c.resena.oculta ? 'Restaurar reseña' : 'Ocultar reseña' }}
+      </h3>
+
+      <p>
+        {{ c.accion === 'eliminar'
+        ? 'Se eliminará únicamente tu respuesta.'
+        : c.resena.oculta
+        ? 'La reseña volverá a mostrarse públicamente.'
+        : 'El comentario dejará de mostrarse públicamente, pero su calificación seguirá contando.' }}
+      </p>
+
+      <div class="acciones">
+        <button type="button" class="boton-secundario" (click)="confirmacion = null">Cancelar</button>
+        <button type="button" class="boton-primario" [disabled]="bloqueado" (click)="confirmar()">
+          Confirmar
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Visor de fotografía -->
+  <div class="modal-fondo" *ngIf="foto" (click)="foto = null">
+    <section class="modal visor" role="dialog" aria-modal="true" aria-label="Fotografía ampliada"
+      (click)="$event.stopPropagation()">
+      <button type="button" class="boton-secundario" (click)="foto = null">Cerrar ×</button>
+      <img [src]="foto" alt="Fotografía ampliada de la reseña">
+    </section>
+  </div>
 </section>

@@ -62,7 +62,16 @@ export interface DashboardNegocio {
   citas_confirmadas: number;
   citas_completadas: number;
   citas_canceladas: number;
+  citas_no_asistidas: number;
+  citas_expiradas: number;
   ingresos_generados: number | string;
+  ingresos_mes: number | string;
+  ticket_promedio: number | string;
+  tasa_confirmacion: number;
+  ingresos_mensuales: {
+    mes: string;
+    ingresos: number | string;
+  }[];
   servicios_activos: number;
   total_resenas: number;
   calificacion_promedio: number;
