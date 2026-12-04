@@ -166,6 +166,7 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.enLinea = navigator.onLine;
 
     if (estabaSinConexion && this.enLinea) {
+      this.imagenesNoDisponibles.clear();
       if (this.negocioId === null) void this.cargarNegocios();
       else {
         void this.sincronizarServicios();
@@ -423,6 +424,19 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     private equipoApi: EstilistasService,
     private http: HttpClient
   ) { }
+
+  // Fotografías no disponibles: conservar la URL original para reintentar.
+  private readonly imagenesNoDisponibles = new Set<string>();
+
+  imagenDisponible(url: string | null | undefined): boolean {
+    return !!url && !this.imagenesNoDisponibles.has(url);
+  }
+
+  marcarImagenNoDisponible(url: string | null | undefined): void {
+    if (!url) return;
+    this.imagenesNoDisponibles.add(url);
+    this.cdr.markForCheck();
+  }
 
   get inicialesNegocio(): string {
     return this.inicialesCliente(this.nombreNegocio);
@@ -1114,6 +1128,24 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.cerrarToast();
     let fallo = '';
     try {
+      // Validar que el negocio siga perteneciendo a la cuenta
+      const respuestaNegocios = await firstValueFrom(this.negocioService.obtenerMisNegocios());
+
+      if (!respuestaNegocios.success) {
+        throw new Error('No se pudo validar el negocio.');
+      }
+
+      const negocioValidado = respuestaNegocios.data.find(n => n.id === id && n.activo);
+
+      if (!negocioValidado) {
+        throw new Error('El negocio ya no está disponible. Tus cambios locales se conservan.');
+      }
+
+      if (!this.activo || !this.enLinea || this.negocioId !== id) return;
+
+      this.negocios = respuestaNegocios.data;
+      await this.offline.guardar(`negocios:${this.cuenta}`, this.negocios);
+
       const categorias = await firstValueFrom(
         this.http.get<ApiResponse<CategoriaNegocio[]>>(`${environment.apiUrl}/categories`)
       );
@@ -1175,8 +1207,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
         } catch (e: any) {
           fallo = e.error?.message || e.message || 'No se pudo sincronizar un servicio.';
         }
-
       }
+
       const respuesta = await firstValueFrom(this.serviciosApi.obtenerServicios(id));
       const pendientes = this.registros.filter(s => s.pendiente);
       this.registros = [...pendientes, ...respuesta.data.servicios.filter(s => !pendientes.some(r => r.remotoId === s.id)).map(s => this.desdeApi(s))
@@ -1339,19 +1371,38 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
   async cargarNegocios(): Promise<void> {
     this.cargandoNegocio = true;
     this.errorCargaNegocio = '';
+
     try {
-      const respuesta = await firstValueFrom(this.negocioService.obtenerMisNegocios());
-      this.negocios = respuesta.data;
+      if (!this.cuenta) return;
+
+      const clave = `negocios:${this.cuenta}`;
+
+      if (this.enLinea) {
+        const respuesta = await firstValueFrom(this.negocioService.obtenerMisNegocios());
+        this.negocios = respuesta.data;
+
+        await this.offline.guardar(clave, this.negocios);
+
+      } else {
+        this.negocios = (await this.offline.leer<Negocio>(clave)) ?? [];
+      }
+
       const negocio = this.negocios.find(n => n.activo);
+
       if (!negocio) {
         this.negocioActual = null;
         this.dashboardNegocio = null;
-        this.seccion = 'perfil';
-        this.editarPerfil();
+
+        if (this.enLinea) {
+          this.seccion = 'perfil';
+          this.editarPerfil();
+        }
+
         return;
       }
 
       await this.seleccionarNegocio(negocio);
+
     } catch (error: any) {
       this.errorCargaNegocio = error.error?.message || 'No se pudieron cargar tus negocios.';
 
@@ -1394,6 +1445,11 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     this.errorPerfil = '';
     this.aplicarDatosNegocio(negocio);
     this.cdr.markForCheck();
+
+    if (!this.enLinea) {
+      await this.cargarServicios(negocio.id);
+      return;
+    }
     try {
       const [perfil, dashboard] = await Promise.all([
         firstValueFrom(this.negocioService.obtenerNegocioPorId(negocio.id)),

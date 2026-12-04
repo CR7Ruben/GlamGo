@@ -17,11 +17,64 @@
       }
     },
     {
+      "name": "fuentes",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": [
+          "/**/*.woff2",
+          "/**/*.woff",
+          "/**/*.ttf",
+          "/**/*.otf"
+        ]
+      }
+    },
+    {
       "name": "assets",
       "installMode": "lazy",
       "updateMode": "prefetch",
       "resources": {
-        "files": ["/**/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2)"]
+        "files": [
+          "/**/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif)"
+        ]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "fotografias-servicios",
+      "urls": [
+        "https://res.cloudinary.com/n6qlb217/image/upload/**/glamgo/servicios/**"
+      ],
+      "cacheConfig": {
+        "maxSize": 150,
+        "maxAge": "30d",
+        "strategy": "performance",
+        "cacheOpaqueResponses": true
+      }
+    },
+    {
+      "name": "logotipos-negocios",
+      "urls": [
+        "https://res.cloudinary.com/n6qlb217/image/upload/**/glamgo/negocios/perfil/**"
+      ],
+      "cacheConfig": {
+        "maxSize": 30,
+        "maxAge": "30d",
+        "strategy": "performance",
+        "cacheOpaqueResponses": true
+      }
+    },
+    {
+      "name": "portadas-negocios",
+      "urls": [
+        "https://res.cloudinary.com/n6qlb217/image/upload/**/glamgo/negocios/portadas/**"
+      ],
+      "cacheConfig": {
+        "maxSize": 30,
+        "maxAge": "30d",
+        "strategy": "performance",
+        "cacheOpaqueResponses": true
       }
     }
   ]

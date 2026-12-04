@@ -21,7 +21,7 @@
             </a>
             <div class="business-profile">
                 <div class="business-avatar">
-                    <img *ngIf="fotoNegocio; else inicialesSidebar" [src]="fotoNegocio" alt="Logo del negocio"/>
+                    <img *ngIf="imagenDisponible(fotoNegocio); else inicialesSidebar" [src]="fotoNegocio" (error)="marcarImagenNoDisponible(fotoNegocio)" alt="Logo del negocio"/>
                     <ng-template #inicialesSidebar>{{ inicialesNegocio }}</ng-template>
                 </div>
                 <h2>{{ nombreNegocio }}</h2>
@@ -62,7 +62,7 @@
                     <h1>{{ tituloSeccion }}</h1>
                 </div>
                 <div class="header-avatar">
-                    <img *ngIf="fotoNegocio; else inicialesHeader" [src]="fotoNegocio" alt="Logo del negocio"/>
+                    <img *ngIf="imagenDisponible(fotoNegocio); else inicialesHeader" [src]="fotoNegocio" (error)="marcarImagenNoDisponible(fotoNegocio)" alt="Logo del negocio"/>
                     <ng-template #inicialesHeader>{{ inicialesNegocio }}</ng-template>
                 </div>
             </header>
@@ -570,7 +570,7 @@
                 <div class="servicios-grid">
                     <article class="servicio-card" *ngFor="let servicio of serviciosPaginados">
                         <div class="servicio-card-imagen">
-                            <img *ngIf="servicio.imagen; else imagenVacia" [src]="servicio.imagen" [alt]="servicio.nombre"/>
+                            <img *ngIf="imagenDisponible(servicio.imagen); else imagenVacia" [src]="servicio.imagen" (error)="marcarImagenNoDisponible(servicio.imagen)" [alt]="servicio.nombre"/>
                             <ng-template #imagenVacia>
                                 <div class="servicio-card-placeholder">
                                     <span>✂</span>
@@ -894,8 +894,8 @@
             <!-- Mi perfil -->
             <section class="perfil-section" *ngIf="seccion === 'perfil'">
                 <div class="perfil-portada">
-                    <img *ngIf="portadaNegocio" [src]="portadaNegocio" class="perfil-portada-fondo" alt="" aria-hidden="true"/>
-                    <img *ngIf="portadaNegocio" [src]="portadaNegocio" class="perfil-portada-imagen" alt="Portada del negocio"/>
+                    <img *ngIf="imagenDisponible(portadaNegocio)" [src]="portadaNegocio" (error)="marcarImagenNoDisponible(portadaNegocio)" class="perfil-portada-fondo" alt="" aria-hidden="true"/>
+                    <img *ngIf="imagenDisponible(portadaNegocio)" [src]="portadaNegocio" (error)="marcarImagenNoDisponible(portadaNegocio)" class="perfil-portada-imagen" alt="Portada del negocio"/>
                     <div class="perfil-portada-overlay"></div>
                     <label class="perfil-cambiar-portada">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -910,7 +910,7 @@
                 <div class="perfil-identidad">
                     <div class="perfil-foto-contenedor">
                         <div class="perfil-foto">
-                            <img *ngIf="fotoNegocio; else inicialesPerfil" [src]="fotoNegocio" alt="Foto del negocio"/>
+                            <img *ngIf="imagenDisponible(fotoNegocio); else inicialesPerfil" [src]="fotoNegocio" (error)="marcarImagenNoDisponible(fotoNegocio)" alt="Foto del negocio"/>
                             <ng-template #inicialesPerfil>
                                 <span>{{ inicialesNegocio }}</span>
                             </ng-template>
