@@ -1,6 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AlertaConexionComponent } from './components/alerta-conexion/alerta-conexion.component';
+
+import { InstalacionService } from './services/instalacion.service';
 
 @Component({
   selector: 'app-root',
@@ -9,4 +11,8 @@ import { AlertaConexionComponent } from './components/alerta-conexion/alerta-con
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
-export class App {}
+export class App {
+  constructor() {
+    inject(InstalacionService);
+  }
+}

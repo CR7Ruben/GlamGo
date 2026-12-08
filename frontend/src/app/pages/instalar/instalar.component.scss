@@ -1,0 +1,17 @@
+:host { display: block; }
+.instalar-page { min-height: 100dvh; padding: clamp(16px, 5vw, 64px); background: linear-gradient(135deg, #f8dce7, #f3c8d9); color: #30212b; font-family: 'Roboto Condensed', sans-serif; }
+.instalar-card { max-width: 1000px; margin: auto; padding: clamp(20px, 4vw, 48px); background: #fff; border-radius: 24px; box-shadow: 0 14px 48px rgba(109, 47, 77, .12); }
+.volver { display: inline-block; color: #a83c67; text-decoration: none; margin-bottom: 28px; font-weight: 600; }
+.marca { width: fit-content; padding: 16px; background: #f9dbe7; border-radius: 16px; font: 600 30px 'Playfair Display', serif; }
+.marca span { color: #a8753d; }
+.marca small { display: block; text-align: center; font: 600 10px 'Roboto Condensed', sans-serif; letter-spacing: 3px; }
+h1 { font: 600 clamp(25px, 4vw, 36px) 'Playfair Display', serif; margin: 24px 0 12px; }
+h2 { font-size: 19px; margin: 0 0 10px; }
+p { line-height: 1.6; margin: 0 0 16px; color: #6d5b65; }
+.instalar-btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 20px; border: 0; border-radius: 10px; background: #b34673; color: white; font: 600 16px 'Roboto Condensed', sans-serif; cursor: pointer; }
+.instalar-btn:disabled { opacity: .6; cursor: wait; }
+.estado { padding: 12px; background: #fbeef3; border-radius: 10px; }
+.plataformas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 32px; padding-top: 24px; border-top: 1px solid #f0e3e9; }
+.offline { background: #fbeef3; border-radius: 12px; padding: 18px; margin-top: 16px; }
+.offline p { margin: 8px 0 0; }
+@media (max-width: 680px) { .plataformas { grid-template-columns: 1fr; gap: 12px; } }

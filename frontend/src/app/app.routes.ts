@@ -8,6 +8,8 @@ import { authGuard } from './guards/auth.guard';
 import { PanelNegocioComponent } from './pages/panel-negocio/panel-negocio.component';
 import { LegalComponent } from './pages/legal/legal.component';
 
+import { InstalarComponent } from './pages/instalar/instalar.component';
+
 export const routes: Routes = [
   {
     path: '',
@@ -27,6 +29,9 @@ export const routes: Routes = [
   },
   { path: 'panel-negocio', 
     component: PanelNegocioComponent, canActivate: [authGuard] 
+  },
+  { path: 'instalar',
+    component: InstalarComponent
   },
   { path: 'terminos',  
     component: LegalComponent, data: { tipo: 'terminos' } 

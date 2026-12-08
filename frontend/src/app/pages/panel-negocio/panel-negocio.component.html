@@ -56,6 +56,14 @@
                     {{ item.label }}
                 </button>
                 <br />
+                <button type="button" class="menu-item" routerLink="/instalar" (click)="menuMovilAbierto = false">
+                    <span class="menu-icon" style="display: inline-flex; align-items: center; justify-content: center" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                        </svg>
+                    </span>
+                    Instalar GlamGo
+                </button>
                 <button type="button" class="menu-item logout" (click)="menuMovilAbierto = false; cerrarSesion()">
                     <span class="menu-icon">↩</span>
                     Cerrar sesión

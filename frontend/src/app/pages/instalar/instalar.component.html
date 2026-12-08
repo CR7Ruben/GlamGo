@@ -1,0 +1,27 @@
+<main class="instalar-page">
+    <section class="instalar-card">
+        <a class="volver" routerLink="/panel-negocio">← Volver al panel</a>
+        <div class="marca">Glam<span>Go</span><small>BUSINESS</small></div>
+        <h1>Instalar GlamGo BUSINESS</h1>
+        <p>Abre GlamGo desde el escritorio o la pantalla de inicio de tu dispositivo.</p>
+        @if (instalacion.instalada()) {
+            <p class="estado" role="status">GlamGo ya está instalado en este modo de uso.</p>
+        } @else if (instalacion.disponible() || instalacion.instalando()) {
+            <button type="button" class="instalar-btn" [disabled]="instalacion.instalando()" (click)="instalacion.instalar()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+                {{ instalacion.instalando() ? 'Instalando...' : 'Instalar en este dispositivo' }}
+            </button>
+        } @else {
+            <p class="estado">Si no aparece la instalación directa, utiliza las instrucciones de tu navegador.</p>
+        }
+        @if (instalacion.mensaje()) {
+            <p role="status">{{ instalacion.mensaje() }}</p>
+        }
+        <div class="plataformas">
+            <article><h2>Escritorio</h2><p>En Chrome o Edge, busca la opción de instalar GlamGo en la barra de direcciones o en el menú del navegador. En Safari para Mac compatible, usa Archivo → Añadir al Dock.</p></article>
+            <article><h2>Android</h2><p>Abre GlamGo en Chrome. En el menú, selecciona Instalar aplicación o Agregar a pantalla de inicio.</p></article>
+            <article><h2>iPhone y iPad</h2><p>En Safari, toca Compartir → Añadir a pantalla de inicio. Si aparece Abrir como app web, actívalo y toca Añadir.</p></article>
+        </div>
+        <aside class="offline"><strong>Trabaja sin conexión</strong><p>Inicia sesión y abre Mis servicios mientras tengas internet. Espera a que cargue el catálogo antes de desconectarte. Los cambios pendientes podrán sincronizarse al recuperar la conexión.</p></aside>
+    </section>
+</main>
