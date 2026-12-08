@@ -16,6 +16,7 @@ import { ServiciosService, ServicioApi } from '../../services/servicios.service'
 import { ApiResponse, CategoriaNegocio } from '../../services/negocio.service';
 import { AuthService } from '../../services/auth.service';
 import { FeedbackComponent } from '../../components/feedback/feedback.component';
+import { InstalacionService } from '../../services/instalacion.service';
 Chart.register(...registerables);
 
 type Seccion = 'dashboard' | 'citas' | 'servicios' | 'horarios' | 'equipo' | 'feedback' | 'perfil';
@@ -422,7 +423,8 @@ export class PanelNegocioComponent implements OnInit, OnDestroy {
     private citasApi: CitasService,
     private horariosApi: HorariosService,
     private equipoApi: EstilistasService,
-    private http: HttpClient
+    private http: HttpClient,
+    public instalacion: InstalacionService
   ) { }
 
   // Fotografías no disponibles: conservar la URL original para reintentar.
